@@ -3,6 +3,7 @@ package repl
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/LaoQi/battlelab/agent"
 )
@@ -24,6 +25,35 @@ func TestFormatTokens(t *testing.T) {
 		if got := formatTokens(c.in); got != c.want {
 			t.Errorf("formatTokens(%d) = %q want %q", c.in, got, c.want)
 		}
+	}
+}
+
+func TestFormatTPS(t *testing.T) {
+	if got := formatTPS(1200, 24500*time.Millisecond, 800*time.Millisecond); got != "50.6t/s" {
+		t.Errorf("分母应剔除首字等待: %q", got)
+	}
+	if got := formatTPS(200, 2*time.Second, 0); got != "100.0t/s" {
+		t.Errorf("无 TTFT 应以总耗时作分母: %q", got)
+	}
+	if got := formatTPS(50, time.Second, time.Second); got != "50.0t/s" {
+		t.Errorf("窗口非正应退化为总耗时: %q", got)
+	}
+	for _, c := range []struct {
+		completion int
+		dur        time.Duration
+	}{{0, time.Second}, {-5, time.Second}, {100, 0}} {
+		if got := formatTPS(c.completion, c.dur, 0); got != "" {
+			t.Errorf("completion=%d dur=%v 不应给速度: %q", c.completion, c.dur, got)
+		}
+	}
+}
+
+func TestUsagePair(t *testing.T) {
+	if got := usagePair(12300, 1200); got != "12.3k/+1.2k" {
+		t.Errorf("应斜杠分隔、+ 标出新增输出: %q", got)
+	}
+	if got := usagePair(12300, 0); got != "12.3k" {
+		t.Errorf("无输出应只给 prompt: %q", got)
 	}
 }
 
@@ -156,7 +186,7 @@ func TestStatInfoReported(t *testing.T) {
 		PromptTokens: 1800, CompletionTokens: 200, TotalTokens: 2000, CacheHitTokens: 1000,
 	})
 	for _, w := range []string{
-		"总用量: 2.0k（prompt 1.8k / completion 200）",
+		"总用量: 2.0k（1.8k/+200）",
 		"上下文: 1.0k（API 实报）",
 		"缓存: 1.0k",
 		"命中率: 55.56%",

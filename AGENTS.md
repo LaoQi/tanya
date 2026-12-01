@@ -43,7 +43,7 @@
 - 表现层无进程级全局：profile（TTY/色档）以**值**传递——`style.Style.With(prof)` 绑定后 `Bound.Sprint`/`Frame`、`term.Passthrough(prof, s)`、`render.Sprint`/`Template.Render(prof, …)`；**不存在 `SetProfile`/`GetProfile`**；探测点只在 `main`（`ctty.Probe` + `term.DetectProfile`），`repl` 经 `WithProfile` 下传
 - 样式注入收窄在消费者侧接口：`readline` 只认 `Styler`（`Sprint(string) string`），由 `repl` 传 `style.Bound`；输入层**不依赖 `render/style`**（`render/term` 可依赖）
 - 注意力通知统一走 `repl` 通知接口：触发由事件流驱动（经 `agent.Sinks` 与渲染 sink 并列扇出）、行为在 `Notifier` 三档 fan-out，门禁为交互富档 TTY；**一律尽力而为**——失败静默、不重试、不得报错或打提示行；载荷只在 `payloadOf` 单点成品化，`ask` 不参与，见 `docs/design.md`《终端通知》
-- 事件扇出只有 `agent.Sinks` 一个机制：装配期固定、同步串行、顺序即因果；消费者不得阻塞、不得 panic 逃逸、不得反向调用 `agent`；**无运行期订阅/退订**。事件只装**事实**（`EventTurnEnd.Duration` 的起点只有 `Ask` 知道），派生量（TTFT/TTFC）由渲染侧现算；**新增事件必须同批带上消费者**，见 battlelab 的 `docs/agent-event-seams.md`
+- 事件扇出只有 `agent.Sinks` 一个机制：装配期固定、同步串行、顺序即因果；消费者不得阻塞、不得 panic 逃逸、不得反向调用 `agent`；**无运行期订阅/退订**。事件只装**事实**（`EventTurnEnd.Duration` 的起点只有 `Ask` 知道），派生量（TTFT）由渲染侧现算；**新增事件必须同批带上消费者**，见 battlelab 的 `docs/agent-event-seams.md`
 - markdown 表格渲染尽力而为：列宽由三行前瞻定、不封顶、超宽不截断；`Table` 是「IR 无布局」的唯一例外，见 `docs/render-pipeline.md` §10
 - 代码不添加注释，除非用户明确要求
 

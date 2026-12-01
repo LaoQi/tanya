@@ -199,7 +199,7 @@ func TestSemanticColors(t *testing.T) {
 
 func TestRenderResponseInfoFull(t *testing.T) {
 	info := agent.ResponseInfo{
-		Duration: 3200 * time.Millisecond,
+		Duration: 24500 * time.Millisecond,
 		Usage: &agent.Usage{
 			PromptTokens:     12300,
 			CompletionTokens: 1200,
@@ -207,31 +207,49 @@ func TestRenderResponseInfoFull(t *testing.T) {
 		},
 		ContextTokens: 12300,
 	}
-	got := RenderResponseInfo(info, 800*time.Millisecond, 3200*time.Millisecond, 80)
-	for _, want := range []string{"↳", "TTFT 800ms", "TTFC 3.2s", "3.2s", "prompt 12.3k", "completion 1.2k", "缓存 81.67%"} {
+	got := RenderResponseInfo(info, 800*time.Millisecond, 80)
+	// 1200 tokens / (24.5s - 0.8s) = 50.6t/s：速度的分母剔除首字等待
+	for _, want := range []string{"↳", "TTFT 800ms", "24.5s", "50.6t/s", "12.3k/+1.2k", "缓存 81.67%"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("缺少 %q: %q", want, got)
 		}
+	}
+	for _, bad := range []string{"TTFC", "prompt ", "completion "} {
+		if strings.Contains(got, bad) {
+			t.Errorf("不应再出现 %q: %q", bad, got)
+		}
+	}
+	// 段序固定：首字延迟 → 总耗时 → 输出速度 → prompt/+completion → 缓存率
+	last := -1
+	for _, seg := range []string{"TTFT", "24.5s", "t/s", "12.3k/+1.2k", "缓存"} {
+		i := strings.Index(got, seg)
+		if i < 0 {
+			t.Fatalf("缺少段 %q: %q", seg, got)
+		}
+		if i < last {
+			t.Errorf("段 %q 位置错乱: %q", seg, got)
+		}
+		last = i
 	}
 }
 
 func TestRenderResponseInfoEstimate(t *testing.T) {
 	info := agent.ResponseInfo{Duration: 1500 * time.Millisecond, ContextTokens: 800}
-	got := RenderResponseInfo(info, 0, 0, 80)
+	got := RenderResponseInfo(info, 0, 80)
 	if !strings.Contains(got, "上下文 ~800") {
 		t.Errorf("无 usage 应显示本地估算: %q", got)
 	}
-	if strings.Contains(got, "prompt") || strings.Contains(got, "缓存") {
-		t.Errorf("无 usage 不应显示 prompt/缓存: %q", got)
+	if strings.Contains(got, "t/s") || strings.Contains(got, "+") || strings.Contains(got, "缓存") {
+		t.Errorf("无 usage 不应显示速度/token 对/缓存: %q", got)
 	}
 }
 
 func TestRenderResponseInfoErrorPath(t *testing.T) {
-	got := RenderResponseInfo(agent.ResponseInfo{Duration: 500 * time.Millisecond}, 0, 0, 80)
+	got := RenderResponseInfo(agent.ResponseInfo{Duration: 500 * time.Millisecond}, 0, 80)
 	if !strings.Contains(got, "↳ 500ms") {
 		t.Errorf("出错路径应仅显示耗时: %q", got)
 	}
-	if got := RenderResponseInfo(agent.ResponseInfo{}, 0, 0, 80); got != "" {
+	if got := RenderResponseInfo(agent.ResponseInfo{}, 0, 80); got != "" {
 		t.Errorf("全空 info 应无输出: %q", got)
 	}
 }
@@ -259,14 +277,27 @@ func TestRenderToolBlocksNoWrap(t *testing.T) {
 	}
 }
 
-func TestRenderResponseInfoNoTTFCWhenImmediate(t *testing.T) {
-	info := agent.ResponseInfo{Duration: 800 * time.Millisecond}
-	got := RenderResponseInfo(info, 800*time.Millisecond, 800*time.Millisecond, 80)
-	if !strings.Contains(got, "TTFT 800ms") {
-		t.Errorf("应显示 TTFT: %q", got)
+func TestRenderResponseInfoTPS(t *testing.T) {
+	// 无 TTFT：窗口退化为整个请求耗时
+	info := agent.ResponseInfo{Duration: 2 * time.Second, Usage: &agent.Usage{PromptTokens: 1000, CompletionTokens: 200}}
+	if got := RenderResponseInfo(info, 0, 80); !strings.Contains(got, "100.0t/s") {
+		t.Errorf("无 TTFT 应以总耗时作分母: %q", got)
 	}
-	if strings.Contains(got, "TTFC") {
-		t.Errorf("正文与首事件同时到达时不应显示 TTFC: %q", got)
+	// TTFT 占满整个请求（首帧即结束）：窗口非正，同样退化为总耗时
+	info = agent.ResponseInfo{Duration: time.Second, Usage: &agent.Usage{PromptTokens: 1000, CompletionTokens: 50}}
+	if got := RenderResponseInfo(info, time.Second, 80); !strings.Contains(got, "50.0t/s") {
+		t.Errorf("窗口非正应以总耗时作分母: %q", got)
+	}
+	// 无输出：既不给速度也不给 `+`
+	info = agent.ResponseInfo{Duration: time.Second, Usage: &agent.Usage{PromptTokens: 1000}}
+	got := RenderResponseInfo(info, 0, 80)
+	if strings.Contains(got, "t/s") || strings.Contains(got, "+") {
+		t.Errorf("completion=0 不应显示速度与 +: %q", got)
+	}
+	// 无耗时：没有分母，不给速度
+	info = agent.ResponseInfo{Usage: &agent.Usage{PromptTokens: 1000, CompletionTokens: 100}}
+	if got := RenderResponseInfo(info, 0, 80); strings.Contains(got, "t/s") {
+		t.Errorf("无耗时不显示速度: %q", got)
 	}
 }
 
@@ -903,7 +934,7 @@ func TestThirdPartyToolView(t *testing.T) {
 	}
 }
 
-func TestToolViewComputesTTFTAndTTFC(t *testing.T) {
+func TestToolViewComputesTTFT(t *testing.T) {
 	var out syncBuf
 	st := NewStreams(&out, &syncBuf{}, modeRich)
 	view := NewToolView(st, term.Profile{TTY: false, Colors: term.LevelNone}, testSem(), func() int { return 80 }, 20, testViews())
@@ -920,7 +951,7 @@ func TestToolViewComputesTTFTAndTTFC(t *testing.T) {
 	view.Handle(agent.Event{Kind: agent.EventResponse, Response: agent.ResponseInfo{Duration: 900 * time.Millisecond}})
 
 	got := out.String()
-	for _, want := range []string{"TTFT 200ms", "TTFC 700ms", "900ms"} {
+	for _, want := range []string{"TTFT 200ms", "900ms"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("缺少 %q: %q", want, got)
 		}
@@ -938,9 +969,6 @@ func TestToolViewComputesTTFTAndTTFC(t *testing.T) {
 	if !strings.Contains(second, "TTFT 100ms") {
 		t.Errorf("新请求应重置计时: %q", second)
 	}
-	if strings.Contains(second, "TTFC") {
-		t.Errorf("正文即首个事件时不应显示 TTFC: %q", second)
-	}
 }
 
 func TestToolViewNoTimingWithoutRequestStart(t *testing.T) {
@@ -950,7 +978,7 @@ func TestToolViewNoTimingWithoutRequestStart(t *testing.T) {
 	view.Handle(agent.Event{Kind: agent.EventContent, Text: "答"})
 	view.Handle(agent.Event{Kind: agent.EventResponse, Response: agent.ResponseInfo{Duration: 400 * time.Millisecond}})
 	got := out.String()
-	if strings.Contains(got, "TTFT") || strings.Contains(got, "TTFC") {
+	if strings.Contains(got, "TTFT") {
 		t.Errorf("未收到请求开始事件时不应有首字延迟: %q", got)
 	}
 	if !strings.Contains(got, "400ms") {

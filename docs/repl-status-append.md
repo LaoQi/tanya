@@ -47,7 +47,7 @@
 |---|---|---|---|
 | `EventRequestStart` | `» 等待响应` | `KindStatus` | 阶段起始行，不带点 |
 | 等待期每 10s | `» 等待响应 .` | `KindStatus` | 心跳，换行追加，每行一个点 |
-| `EventResponse` | `  ↳ TTFT 30.4s · 3.2s · prompt …` | `KindToolStatus` | 现状不变 |
+| `EventResponse` | `  ↳ TTFT 30.4s · 3.2s · 12.3k/+1.2k` | `KindToolStatus` | 现状不变 |
 | `EventToolStart`（常规）| `▸ run_shell ls -la` | `KindToolBlock` | 去掉 `⋯` 标记 |
 | 执行期每 10s | `» 执行中 .` | `KindStatus` | 心跳，换行追加，每行一个点；interactive 不启 |
 | `EventToolEnd`（常规）| 正文块 + `  ↳ exit 0 · 12ms · 8 行` | `KindToolBlock` | `RenderToolEndAppend` |
@@ -61,7 +61,7 @@
 » 等待响应 .
 » 等待响应 .
 ␣ ...（每 10s 一行，行数即时间刻度）
-  ↳ TTFT 30.4s · 3.2s · prompt 12.3k · completion 1.2k
+  ↳ TTFT 30.4s · 3.2s · 12.3k/+1.2k
 ▸ run_shell sleep 25
 » 执行中 .
 » 执行中 .

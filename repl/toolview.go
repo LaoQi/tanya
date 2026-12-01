@@ -144,21 +144,15 @@ type respTiming struct {
 	now   func() time.Time
 	start time.Time
 	ttft  time.Duration
-	ttfc  time.Duration
 }
 
-// observe 按事件种类推进计时：请求开始重置，首个流式事件记 TTFT，首个正文 delta 记 TTFC。
+// observe 按事件种类推进计时：请求开始重置，首个模型产出增量（思维链 / 思维链段结束 / 工具调用 / 正文）记 TTFT。
 func (t *respTiming) observe(k agent.EventKind) {
 	switch k {
 	case agent.EventRequestStart:
 		t.start = t.now()
-		t.ttft, t.ttfc = 0, 0
-	case agent.EventContent:
-		t.first()
-		if t.ttfc == 0 && !t.start.IsZero() {
-			t.ttfc = t.now().Sub(t.start)
-		}
-	case agent.EventReasoning, agent.EventReasoningEnd, agent.EventToolCall:
+		t.ttft = 0
+	case agent.EventContent, agent.EventReasoning, agent.EventReasoningEnd, agent.EventToolCall:
 		t.first()
 	}
 }
@@ -169,25 +163,23 @@ func (t *respTiming) first() {
 	}
 }
 
-// RenderResponseInfo 渲染单次请求的状态行；ttft/ttfc 由渲染侧从 EventRequestStart 现算
-// （它们可由事件流重建，不是 agent 的事实）。
-func RenderResponseInfo(info agent.ResponseInfo, ttft, ttfc time.Duration, width int) string {
+// RenderResponseInfo 渲染单次请求的状态行；ttft 由渲染侧从 EventRequestStart 现算
+// （它可由事件流重建，不是 agent 的事实）。
+// 段序固定：首字延迟 · 总耗时 · 输出速度 · prompt/+completion · 缓存率，缺数据的段直接省略。
+func RenderResponseInfo(info agent.ResponseInfo, ttft time.Duration, width int) string {
 	var parts []string
 	if ttft > 0 {
 		parts = append(parts, "TTFT "+respDuration(ttft))
-	}
-	if ttfc > ttft {
-		parts = append(parts, "TTFC "+respDuration(ttfc))
 	}
 	if info.Duration > 0 {
 		parts = append(parts, respDuration(info.Duration))
 	}
 	if info.Usage != nil {
 		u := info.Usage
-		parts = append(parts, "prompt "+formatTokens(u.PromptTokens))
-		if u.CompletionTokens > 0 {
-			parts = append(parts, "completion "+formatTokens(u.CompletionTokens))
+		if tps := formatTPS(u.CompletionTokens, info.Duration, ttft); tps != "" {
+			parts = append(parts, tps)
 		}
+		parts = append(parts, usagePair(u.PromptTokens, u.CompletionTokens))
 		if rate := formatRate(u.CacheHit(), u.PromptTokens); rate != "" {
 			parts = append(parts, fmt.Sprintf(MsgCachePct, rate))
 		}
@@ -368,15 +360,15 @@ func (v *toolView) Content(kind Kind, text string) {
 	v.dirty = !strings.HasSuffix(text, "\n")
 }
 
-// Response 渲染单次请求的状态行；ttft/ttfc 由调用方给出（REPL 由 turn 计时，单发由本视图计时）。
-func (v *toolView) Response(info agent.ResponseInfo, ttft, ttfc time.Duration) {
+// Response 渲染单次请求的状态行；ttft 由调用方给出（REPL 由 turn 计时，单发由本视图计时）。
+func (v *toolView) Response(info agent.ResponseInfo, ttft time.Duration) {
 	v.heart.stop()
 	dirty := v.dirty
 	v.st.out.atomic(KindToolStatus, func(w io.Writer) {
 		if dirty {
 			io.WriteString(w, "\n")
 		}
-		io.WriteString(w, v.sem.Info.With(v.prof).Sprint(RenderResponseInfo(info, ttft, ttfc, v.width())))
+		io.WriteString(w, v.sem.Info.With(v.prof).Sprint(RenderResponseInfo(info, ttft, v.width())))
 	})
 	v.dirty = false
 }
@@ -391,7 +383,7 @@ func (v *toolView) Handle(e agent.Event) {
 	case agent.EventContent:
 		v.Content(KindContent, term.Sanitize(e.Text, false))
 	case agent.EventResponse:
-		v.Response(e.Response, v.timing.ttft, v.timing.ttfc)
+		v.Response(e.Response, v.timing.ttft)
 	case agent.EventRetry:
 		v.heart.stop()
 		v.st.warn("agent", fmt.Sprintf(MsgRetryLogFmt, e.Retry.Attempt, e.Retry.Max, present.Duration(e.Retry.Delay), e.Retry.Err))

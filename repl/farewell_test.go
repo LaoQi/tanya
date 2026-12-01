@@ -36,7 +36,7 @@ func TestFarewellTextFull(t *testing.T) {
 	if !strings.HasPrefix(lines[0], "会话 20260916-153000 · 时长 12m03s · 消息 14 条") {
 		t.Errorf("首行: %q", lines[0])
 	}
-	if lines[1] != "用量 45.2k（prompt 40.1k / completion 5.1k）· 缓存 82.29%" {
+	if lines[1] != "用量 45.2k（40.1k/+5.1k）· 缓存 82.29%" {
 		t.Errorf("用量行: %q", lines[1])
 	}
 	if !strings.HasPrefix(lines[2], "会话文件 ") || !strings.HasSuffix(lines[2], homePath(file)) {

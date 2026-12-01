@@ -3,6 +3,7 @@ package repl
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/LaoQi/battlelab/agent"
 )
@@ -27,6 +28,26 @@ func formatRate(hit, prompt int) string {
 		return ""
 	}
 	return fmt.Sprintf("%.2f%%", rate)
+}
+
+// formatTPS 分母取 Duration - TTFT（剔除首字等待），窗口非正退化用 Duration；
+// completion 含思维链 token，故读数是总输出速度。口径详见 docs/design.md《状态行》。
+func formatTPS(completion int, dur, ttft time.Duration) string {
+	if completion <= 0 || dur <= 0 {
+		return ""
+	}
+	window := dur - ttft
+	if window <= 0 {
+		window = dur
+	}
+	return fmt.Sprintf(MsgTpsFmt, float64(completion)/window.Seconds())
+}
+
+func usagePair(prompt, completion int) string {
+	if completion > 0 {
+		return fmt.Sprintf(MsgUsagePairFmt, formatTokens(prompt), formatTokens(completion))
+	}
+	return formatTokens(prompt)
 }
 
 func formatBytes(n int64) string {
@@ -91,8 +112,7 @@ func totalsText(st agent.Stats) string {
 	}
 	return fmt.Sprintf(MsgStatTotalsFmt,
 		formatTokens(st.TotalTokens),
-		formatTokens(st.PromptTokens),
-		formatTokens(st.CompletionTokens))
+		usagePair(st.PromptTokens, st.CompletionTokens))
 }
 
 func contextText(st agent.Stats) string {

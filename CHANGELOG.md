@@ -1,3 +1,35 @@
+## 2026-12-01 feat(repl): 状态行瘦身——移除 TTFC、用量改 `12.3k/+1.2k`、新增输出速度 TPS
+
+**起因**：每轮请求完成的状态行里 `prompt`/`completion` 两个整词比它们的数字还长（一行约 20 列花在
+标签上）；`TTFC`（正文首字）只在「模型先思考、后出正文」时才与 `TTFT` 不同，且与行尾 `completion`
+语义容易看混，实际使用中被反复问起。目标：一行内只留数据，值本身可辨。
+
+**改法**（三处同批改，口径权威见 `docs/design.md`《状态行》）：
+
+- **TTFC 移除**：不只是不再显示——`respTiming.ttfc` 字段、`observe` 的 `EventContent` 分支、
+  `RenderResponseInfo`/`toolView.Response` 的 `ttfc` 参数与 `turn` 的传参一并删除（该计时只服务这一处
+  显示，留着即死代码）。`TTFT` 语义不变：首个模型产出增量（思维链 / 思维链段结束 / 工具调用 / 正文）即记。
+- **用量去标签**：`prompt 12.3k · completion 1.2k` → `12.3k/+1.2k`——斜杠分隔、`+` 标出本次新增
+  输出；completion 为 0 时只留 prompt，不写 `+0`。`/stat` 与退出收尾同口径：`2.0k（1.8k/+200）`
+  （`usagePair` 单一入口，三处同源）。
+- **新增 TPS**：`completion_tokens / (Duration − TTFT)`，分母剔除排队与首字等待，读数是吐字速度；
+  窗口非正（无 TTFT、首帧即结束）退化用 `Duration`，`Duration` 缺失或 completion 为 0 时整段省略。
+  放在 token 对左边，与它描述的数据相邻。
+
+改后整行：`  ↳ TTFT 0.8s · 24.5s · 50.6t/s · 12.3k/+1.2k · 缓存 81.67%`
+（段序固定：首字延迟 · 总耗时 · 输出速度 · `prompt/+completion` · 缓存命中率，缺数据即省略）。
+
+**口径注意**：`completion_tokens` 是 API 计费口径、含思维链 token，故 TPS 是总输出速度、不是正文速度；
+这条与「分母剔除首字等待」一起写进文档，避免日后被当成 bug。
+
+**测试**：新增 `TestFormatTPS`（含无 TTFT / 窗口非正 / completion=0 / 无 Duration 四种退化）、
+`TestUsagePair`、`TestRenderResponseInfoTPS`；`TestRenderResponseInfoFull` 增断言「不再出现
+TTFC/prompt/completion」与五段顺序；`TestToolViewComputesTTFTAndTTFC` 收窄为 `…TTFT`。
+
+**验证**：`gofmt -l` 干净、`go build`/`vet`/`test ./...` 全绿；`render_audit` 14 PASS / 2 leak PASS /
+1 FAIL——`clean-resize-input` 在本改动之前（stash 后于 `652d539` 重跑）同样失败，属既有环境问题，
+与本次改动无关。
+
 ## 2026-12-01 docs(readme): 重写 README——只讲项目与用法，细节归位到既有文档
 
 **起因**：README 45.9 KB / 289 行，大半是单段数百字的实现细节（终端 termios 与 `DECSC` 复位、

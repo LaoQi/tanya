@@ -138,7 +138,7 @@ const (
 	MsgStatSessionArchive = "会话文件: 归档只读 %s（未写入）"
 	MsgStatMessages       = "消息: %d 条"
 	MsgStatTotals         = "总用量: %s"
-	MsgStatTotalsFmt      = "%s（prompt %s / completion %s）"
+	MsgStatTotalsFmt      = "%s（%s）"
 	MsgStatContext        = "上下文: %s"
 	MsgStatContextAPI     = "%s（API 实报）"
 	MsgStatContextEst     = "~%s（本地估算）"
@@ -152,6 +152,9 @@ const (
 	MsgLinesTotal = "共 %d 行"
 	MsgCachePct   = "缓存 %s"
 	MsgCtxTokens  = "上下文 ~%s"
+
+	MsgUsagePairFmt = "%s/+%s"  // prompt/+completion：斜杠分隔，`+` 标出本次新增输出
+	MsgTpsFmt       = "%.1ft/s" // 单次请求的输出速度（completion tokens / 首字之后的窗口）
 
 	MsgInteractiveHint = "  ⏎ 等待终端输入，请在下方直接应答\n"
 	MsgArgsOmittedFmt  = "… 省略 %d 行（完整参数见 /history）"

@@ -112,7 +112,7 @@ func (t *turn) Handle(e agent.Event) {
 	case agent.EventResponse:
 		t.endReasonSeg()
 		t.settleMd()
-		t.r.view.Response(e.Response, t.timing.ttft, t.timing.ttfc)
+		t.r.view.Response(e.Response, t.timing.ttft)
 	default:
 		t.r.view.Handle(e)
 	}
