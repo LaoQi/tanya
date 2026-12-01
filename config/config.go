@@ -29,6 +29,7 @@ type Config struct {
 	agent.Config      `yaml:",inline"`
 	UI                `yaml:",inline"`
 	Shell             string `yaml:"shell"`
+	LogFile           string `yaml:"log_file"`
 	HandoffHintTokens int    `yaml:"handoff_hint_tokens"`
 	Path              string `yaml:"-"`
 }
@@ -50,6 +51,7 @@ const (
 	DefaultTheme             = "nord"
 	DefaultSessionMode       = "auto"
 	DefaultDataDirSuffix     = ".local/share/tanya"
+	DefaultLogFileSuffix     = ".local/state/tanya/tanya.log"
 	DefaultConfigPathSuffix  = ".config/tanya/config.yaml"
 	GlobalAgentsSuffix       = ".config/tanya/AGENTS.md"
 	DefaultHandoffHintTokens = 196000
@@ -69,6 +71,12 @@ func GlobalAgentsPath() string {
 func defaultDataDir() string {
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, filepath.FromSlash(DefaultDataDirSuffix))
+}
+
+// DefaultLogFile 返回默认日志路径（XDG state 目录，与 data_dir 分开）。
+func DefaultLogFile() string {
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, filepath.FromSlash(DefaultLogFileSuffix))
 }
 
 func defaultConfigPath() string {
@@ -95,6 +103,7 @@ func Default() *Config {
 		},
 		Path:              defaultConfigPath(),
 		Shell:             DefaultShell,
+		LogFile:           DefaultLogFile(),
 		HandoffHintTokens: DefaultHandoffHintTokens,
 		UI: UI{
 			Theme:           DefaultTheme,
@@ -199,6 +208,10 @@ func Load(path string) (*Config, error) {
 	cfg.DataDir = expandHome(cfg.DataDir)
 	if cfg.DataDir == "" {
 		cfg.DataDir = defaultDataDir()
+	}
+	cfg.LogFile = strings.TrimSpace(expandHome(cfg.LogFile))
+	if cfg.LogFile == "" {
+		cfg.LogFile = DefaultLogFile()
 	}
 	if cfg.SessionMode == "" {
 		cfg.SessionMode = DefaultSessionMode

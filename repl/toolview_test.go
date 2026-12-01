@@ -2,6 +2,7 @@ package repl
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -1043,5 +1044,36 @@ func TestToolTitleTruncated(t *testing.T) {
 	}
 	if !strings.HasPrefix(line, "▸ ww") {
 		t.Errorf("应保留标题前缀: %q", line)
+	}
+}
+
+// TestToolViewRetryLogsWarn 锁住重试提示的诊断落盘：屏幕上看到的提示与日志里的记录一一对应，
+// plain 档不上屏（重试提示被模式屏蔽）时同样要落盘——那是事后排障最需要的一条。
+func TestToolViewRetryLogsWarn(t *testing.T) {
+	for _, mode := range []outMode{modeRich, modePlain} {
+		var logs []string
+		st := NewStreams(&syncBuf{}, &syncBuf{}, mode)
+		st.SetLogSink(func(level, source, msg string) { logs = append(logs, level+" "+source+" "+msg) })
+		view := NewToolView(st, term.Profile{}, testSem(), func() int { return 80 }, 20, testViews())
+		view.Handle(agent.Event{Kind: agent.EventRetry, Retry: agent.RetryInfo{Attempt: 1, Max: 3, Delay: 2 * time.Second, Err: "API 错误 503: boom"}})
+		view.Stop()
+		if len(logs) != 1 {
+			t.Fatalf("模式 %v：重试应记一条 WARN，实际 %d 条: %v", mode, len(logs), logs)
+		}
+		if !strings.HasPrefix(logs[0], "WARN agent 请求重试 1/3（2.0s 后）: API 错误 503: boom") {
+			t.Errorf("模式 %v：落盘内容不符: %q", mode, logs[0])
+		}
+	}
+}
+
+// TestStreamsErrorLogsToSink 锁住错误通道的自动落盘：每条 KindError 一行 ERROR，
+// plain 档同样记（错误在 plain 也上屏）。
+func TestStreamsErrorLogsToSink(t *testing.T) {
+	var logs []string
+	st := NewStreams(&syncBuf{}, &syncBuf{}, modePlain)
+	st.SetLogSink(func(level, source, msg string) { logs = append(logs, level+" "+source+" "+msg) })
+	st.FailErr("", errors.New("连接失败"))
+	if len(logs) != 1 || !strings.HasPrefix(logs[0], "ERROR repl 错误: 连接失败") {
+		t.Errorf("KindError 应落盘一行 ERROR，实际: %v", logs)
 	}
 }

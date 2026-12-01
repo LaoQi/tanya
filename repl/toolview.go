@@ -394,6 +394,7 @@ func (v *toolView) Handle(e agent.Event) {
 		v.Response(e.Response, v.timing.ttft, v.timing.ttfc)
 	case agent.EventRetry:
 		v.heart.stop()
+		v.st.warn("agent", fmt.Sprintf(MsgRetryLogFmt, e.Retry.Attempt, e.Retry.Max, present.Duration(e.Retry.Delay), e.Retry.Err))
 		dirty := v.dirty
 		v.st.out.atomic(KindToolStatus, func(w io.Writer) {
 			if dirty {

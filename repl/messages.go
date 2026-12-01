@@ -15,6 +15,8 @@ const (
 	MsgDialogueEmpty = "用法: 直接输入内容与 AI 对话（: 前缀亦可）\n"
 
 	MsgRetryNoticeFmt = "%s 后重试（第 %d/%d 次）"
+	// MsgRetryLogFmt 是重试提示的落盘形态（诊断日志一行一条，多行错误由 diag.OneLine 转义）
+	MsgRetryLogFmt = "请求重试 %d/%d（%s 后）: %s"
 )
 
 const (

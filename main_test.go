@@ -56,6 +56,7 @@ func TestConfigExampleMatchesDefaults(t *testing.T) {
 		{"model", got.Model, want.Model},
 		{"temperature", strconv.FormatFloat(got.Temperature, 'g', -1, 64), strconv.FormatFloat(want.Temperature, 'g', -1, 64)},
 		{"data_dir", expandTilde(got.DataDir), want.DataDir},
+		{"log_file", expandTilde(got.LogFile), want.LogFile},
 		{"session_mode", got.SessionMode, want.SessionMode},
 		{"image_detail", got.ImageDetail, want.ImageDetail},
 		{"image_max_bytes", strconv.Itoa(got.ImageMaxBytes), strconv.Itoa(want.ImageMaxBytes)},

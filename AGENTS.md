@@ -54,6 +54,7 @@ main.go             入口、flag 子命令、ask 单发、init 工作区脚手�
 system_prompt.md    内置系统提示词原文（顶层，编译期嵌入）
 config.example.yaml 默认配置示例原文（顶层，编译期嵌入，`tanya config` 输出）
 config/             tanya 作为 CLI 的完整配置：agent.Config + UI(inline) + Shell + Path；yaml 加载、TANYA_* 覆盖、校验（agent 侧零加载机制）
+diag/               本地诊断落盘：warning/错误行式追加（纯追加、不轮转、写失败静默自禁用）+ `debug.SetCrashOutput` 收任意 goroutine 的 panic traceback，零内部依赖
 attach/             接管运行中实例：工作区 run 注册表 + AF_UNIX 控制协议（被接管方监听/接管方发起），零内部依赖
 procarg/            `-C <目录>` 注入：把工作区写进进程 argv 后重启自身，使 ps 里的命令行可直接复跑（linux 实现 + 其余平台 stub）
 repl/               REPL 循环与输入分发、斜杠命令、提示符、ghost 补全、picker、工具块排版（标题组合 + 通用回落）、状态行、回合事件合流（turnloop）、退出收尾；**不认识任何具体工具**（自带视图经注入）

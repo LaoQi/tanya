@@ -585,6 +585,7 @@ OpenAI Responses API 兼容格式（`/responses`），**以 DeepSeek Responses A
 | `palette` | 空 | 语义色覆盖（info/warn/ok/error/dim/accent/think/run → 色名），叠加在当前主题之上（切换主题后自动重放） |
 | `user_agent` | `tanya/<版本> (+https://github.com/LaoQi/tanya)` | 出站请求 UA（dsh 式自报家门；`<版本>` 由 `main` 经 `config.Version` 注入，与 `-v` 同源；依据与参考实现见《LLM 接入》→《出站 UA》） |
 | `data_dir` | `~/.local/share/tanya` | 数据根：global 模式的 workspace 目录为其下 `workspaces/<workspace-id>/`（其内 `sessions/` 与 `archive/`），支持 `~` 展开 |
+| `log_file` | `~/.local/state/tanya/tanya.log` | 诊断日志：warning 与错误追加写入（纯追加、不轮转、不限大小；0600/0700），crash.log 落在同目录；`off` 一并关闭两者（见《诊断日志》） |
 | `session_mode` | `auto` | 会话存储模式 auto/local/global |
 | `tool_output_lines` | 20 | 工具输出最多显示行数（1-1000） |
 | `shell` | 空 | run_shell 使用的 shell（名字或绝对路径）；空则平台探测（linux/darwin bash→sh→ash，windows pwsh→powershell），全部落空启动报错 |
@@ -594,6 +595,21 @@ env 覆盖：`TANYA_BASE_URL` / `TANYA_API_KEY` / `TANYA_MODEL` / `TANYA_TEMPERA
 完整示例文本（带注释、含全部可配项）经 `//go:embed` 嵌在二进制里，`tanya config` 可直接输出（见《config 子命令》）。
 
 配色主题：`render/theme` 内置 `Scheme` 聚合（语义色 + 提示符模板 + markdown 样式集），**无全局可变状态**——`Lookup` 取方案、`Apply(sem, palette)` 纯函数叠加覆盖；REPL 持有当前 `Scheme`/`Semantics`，`/theme [name]` 切换后语义色、渲染器与提示符即时重建（palette 重放），readline 通过 `SetStyles` 注入。默认启动主题取 `theme` 配置，校验由 `repl.ValidateTheme` 承担（agent 不依赖表现层）。
+
+## 诊断日志
+
+`diag` 包（无内部依赖，只用标准库）是本地落盘的兜底通道，**目的**：tanya 在用户终端里崩溃时，用户手里往往只剩一句「tanya 退出了」，事后无从归因（2026-11-30 一次 panic 即此情形——无 core、无会话残缺、journal 无记录，`run/<pid>.json` 停在 busy 只能证明进程没了）。设计取舍：
+
+- **只落 warning + 错误，不落 info/正文**：日志不是遥测，不做行为分析，只回答「屏幕上那条提示/那次崩溃是什么时候、哪个进程给的」
+- **纯追加、不轮转、不管理大小**（用户口径）：轮转要在崩溃前抢锁、要处理并发写与磁盘满，收益不抵复杂度；清理由使用者按需做（`log_file` 指向哪、多大，一眼可见）
+- **写失败静默并自禁用**：一次 `write` 失败（盘满/权限变化）就不再逐条重试，日志永远不影响主流程、不二次打扰用户
+- **行式带定位列**：`RFC3339 级别 来源 pid=<pid> ws=<工作区绝对路径> session=<会话 id> 内容`——同一份日志被所有工作区、所有会话共用，缺了这三列只能靠时间瞎猜（实测：同一进程 `/new` 前后的两条同源 `ERROR`，pid 与 ws 全同，唯一的区分就是 session）。`pid` 与 `crash.log` 启动 header 同值，把「10 分钟前那条 WARN」与「随后的崩栈」对成同一进程；`ws` 取 `chdir` 后的**绝对路径**（不缩写、不取短形态，便于原样 grep 与复制）；`session` 现取 `agent.SessionID()`（`/new`、`/load`、`/fork`、交接、接管都只是换 agent 内部的 session 文件，故无需埋点），未建 agent（`attach --prune`、终端探测）或 `-n` 不落盘时记 `-`。三列都是 token，值里的空白转下划线、空值记 `-`。定位信息由 `main` 的 `logContext`（互斥保护的 ws + agent 指针）经 `diag.Logger.SetContext` 注入，每行写盘前现取
+- **内容列**：多行消息（上游错误体、REPL 多行提示）由 `OneLine` 转义成字面 `\n`，保证一行一条；首尾换行属排版，落盘前削掉
+- **`nil *Logger` 安全**：关闭态与打开失败都退化成 `nil`，调用点不判空
+
+两条出口：① `tanya.log` 由 `diag.Logger` 写，`repl` 的 `streams` 拿到 `SetLogSink(appLog.Log)` 后**每条 `KindError` 自动落盘**（plain 档不上屏的分支也记），warning 由调用点显式记——`streams.warn`（`repl` 内部，如请求重试）与 `main` 的 `appLog.Warn`（终端尺寸探测失败、清理陈旧实例）；不新增 `KindWarn`，避免动 `Kind` 可见集与三档模式矩阵。② `crash.log` 由 `runtime/debug.SetCrashOutput` 写，**覆盖任意 goroutine 的未捕获 panic 与 fatal error**（`recover` 抓不到别的 goroutine，这是唯一可靠口子），完整 traceback 照常上 stderr、退出行为不变。每次启动先写一行 `=== tanya <版本> pid=<pid> cwd=<路径> started=<RFC3339> ===` 作分隔，崩溃栈紧随其后。
+
+接线时序有三个约束：**要早**（还没读到配置时崩了也得有 traceback）、**只写一条 header**（`main` 会被 `maybeReinject` 以同一 pid re-exec 一次）、**header 的 `cwd` 要是生效工作区**（`-C` 会 chdir，早于 chdir 写会记成启动目录，与 `tanya.log` 的 `ws` 打架）。故默认路径的 `SetupCrash` 放在 re-exec 与 `applyWorkspace` 之后，会话宿主进程（`shell.IsSessionHost()`，宿主循环不返回）则在入口单独开；`logSetup` 拿到配置后再按 `log_file` 定最终路径，同路径不重开（`crashPath` 记账）。`log_file: off` 撤销崩溃落盘（`debug.SetCrashOutput(nil, …)`）并禁用 `tanya.log`——若进程已按默认路径建过 `crash.log`，那文件里只留启动 header、不再增长。
 
 ## 测试
 

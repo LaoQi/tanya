@@ -1,3 +1,52 @@
+## 2026-12-01 feat(diag): 诊断日志兜底——warning 与 panic 默认落盘
+
+**起因**：2026-11-30 晚一次 tanya panic 无法定位——无 core dump、会话文件无残缺、journal 无记录，
+`run/<pid>.json` 停在 `busy` 只能证明进程确实崩了（panic 窗口在 02:09:09 工具结果落盘后、02:10:16 之前）。
+用户手里只剩「tanya 退出了」，事后无处可查。本次给进程装两层本地兜底，**默认开启**：
+
+**① `tanya.log`（`log_file`，默认 `~/.local/state/tanya/tanya.log`）**：新包 `diag` 行式追加，
+格式 `RFC3339 级别 来源 pid=<pid> ws=<工作区绝对路径> session=<会话 id> 内容`（多行消息——上游错误体、
+REPL 多行提示——经 `OneLine` 压成一行字面 `\n`，首尾换行削掉），权限 0600、目录 0700。
+**定位列**：一份日志被所有工作区、所有会话共用，缺了 `pid`/`ws`/`session` 只能靠时间瞎猜（实测同一进程
+`/new` 前后的两条同源 `ERROR`，pid 与 ws 全同，唯一区分就是 session）。`pid` 与 `crash.log` 启动 header
+同值，把「10 分钟前那条 WARN」与「随后的崩栈」对成同一进程；`ws` 是 `chdir` 后的绝对路径（不缩写，
+可直接 grep/复制）；`session` 每行现取 `agent.SessionID()`（会话切换只是换 agent 内的 session 文件，
+无需埋点），未建 agent（`attach --prune`、终端探测）或 `-n` 不落盘时记 `-`；三列均为 token，
+值里的空白转下划线。定位信息由 `main.logContext`（互斥保护的 ws + agent 指针）经
+`diag.Logger.SetContext` 注入。**纯追加、不轮转、不管理大小**（用户口径：清理由使用者按需做）；
+一次写失败即自禁用、全程静默，日志永远不影响主流程；`nil *Logger` 安全，调用点不判空。
+
+记两类：**每条 `KindError` 自动落盘**（`main` 在读到配置后 `st.SetLogSink(appLog.Log)`，`streams.emit`
+遇 `KindError` 先记 `ERROR repl …`——screen 上看得见的错误与日志里的一一对应，plain 档不上屏的分支也记）；
+**warning 由调用点显式记**——`streams.warn`（请求重试，`MsgRetryLogFmt`，plain 档提示被模式屏蔽时同样落盘，
+那是事后排障最需要的一条）与 `main.appLog.Warn`（终端尺寸探测失败按默认宽度渲染、清理陈旧实例 `N 条: <目录>`）。
+**不新增 `KindWarn`**：会动 `Kind` 可见集与三档模式矩阵，而 warning 的落盘点本来就与渲染点重合。
+
+**② `crash.log`（与 `log_file` 同目录）**：`diag.SetupCrash` 经 `runtime/debug.SetCrashOutput` 收
+**任意 goroutine** 的未捕获 panic 与 fatal error 的完整 traceback（`recover` 抓不到别的 goroutine，这是唯一
+可靠口子），照常写 stderr、退出行为不变；每次启动先写一行
+`=== tanya <版本> pid=<pid> cwd=<路径> started=<RFC3339> ===` 作分隔，崩溃栈紧随其后。
+
+**接线时序**（三个约束互相拉扯）：要**早**（还没读到配置时崩了也得有 traceback）、**只写一条 header**
+（`main` 会被 `maybeReinject` 以**同一 pid** re-exec 一次）、**header 的 `cwd` 要是生效工作区**
+（`-C` 会 chdir，早于 chdir 会记成启动目录、与 `tanya.log` 的 `ws` 打架）。故默认路径的 `SetupCrash`
+放在 `maybeReinject()` 与 `applyWorkspace()` 之后、按 `crashPath` 记账开一次；会话宿主进程
+（`shell.IsSessionHost()`，宿主循环不返回）在入口单独开；`logSetup(cfg)` 拿到配置后按 `log_file` 定最终路径，同路径不重开。
+`log_file: off`（大小写不敏感）撤销崩溃落盘并禁用 `tanya.log`——进程启动时若已按默认路径建过
+`crash.log`，那文件里只留一行启动 header、不再增长。
+
+**测试**：`diag` 7 例（行格式/定位列与空值/多行压平/nil 与已关闭/写失败自禁用/坏目录/`OneLine`）＋子进程 `TestMain`
+panic → 断言 `crash.log` 含 `panic: diag-test-boom`、`goroutine `、header 与 0600 权限；
+`repl` 补 `TestToolViewRetryLogsWarn`（rich/plain 两档都落一条 WARN）与 `TestStreamsErrorLogsToSink`
+（`KindError` → 一行 ERROR）。**人工验证**（`HOME` 指向临时目录跑 `make build` 的二进制）：
+`-v` 一次启动只 1 条 header、无效主题 → `tanya.log` 一行 `ERROR repl 错误: …`、
+`log_file: off` → 无 `tanya.log` 且 crash 栈不落盘；真实 pty（`script -qec`）里同一进程 `/new` 前后
+两条 `ERROR` 的 `session=` 分别落在两个会话、`attach --prune` 的 `WARN` 为 `session=-` 且 `pid` 与该进程
+`crash.log` header 一致。
+
+**文档**：`config.example.yaml` 增 `log_file` 段（并进 `main_test` 的示例-默认值比对）；`README.md`
+《配置》补一段；`docs/design.md` 新增《诊断日志》（取舍与接线时序）＋配置表一行；`AGENTS.md` 结构表增 `diag/`。
+
 ## 2026-11-27 chore(deps): battlelab v0.8.0 → v0.8.1（工具描述精简）
 
 上游 `38274ce` 发版为 **v0.8.1**（master 与 tag 均已推 origin）。**无 API 变更**，只改三处工具描述：

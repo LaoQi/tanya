@@ -83,6 +83,9 @@ type output struct {
 	vis   visSet
 	nl    bool
 	guard func()
+	// logf 是诊断日志出口（nil 表示不落盘）：只记错误通道，warning 由调用点显式记。
+	// 仅在 REPL 启动前由 SetLogSink 写入一次，之后只读，不参与锁。
+	logf func(level, source, msg string)
 }
 
 func newOutput(w io.Writer, vis visSet) *output {
@@ -125,6 +128,9 @@ func (o *output) emit(kind Kind, s string) {
 	if s == "" || !o.allows(kind) {
 		return
 	}
+	if kind == KindError && o.logf != nil {
+		o.logf("ERROR", "repl", s)
+	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.guard != nil {
@@ -165,6 +171,21 @@ func NewStreams(stdout, stderr io.Writer, mode outMode) *streams {
 }
 
 func (s *streams) decor() bool { return s.mode.decor() }
+
+// SetLogSink 注入诊断日志出口：错误通道的每条 KindError 落盘（warning 由调用点显式记）。
+// 只在 REPL 启动前调用（此时单线程），不参与输出锁。
+func (s *streams) SetLogSink(fn func(level, source, msg string)) {
+	s.out.logf = fn
+	s.err.logf = fn
+}
+
+// warn 记一条 WARN 到诊断日志：只落盘、不改屏幕输出（warning 不是独立的 Kind，
+// 由调用点在渲染同一处显式记，保证「屏幕上看到的提示」与「日志里的记录」一一对应）。
+func (s *streams) warn(source, msg string) {
+	if s.out.logf != nil {
+		s.out.logf("WARN", source, msg)
+	}
+}
 
 // Print/Content/End/Fail 是 main 包可用的语义化出口（Kind 与模式不导出包外）。
 func (s *streams) Print(text string)   { s.out.emit(KindNotice, text) }

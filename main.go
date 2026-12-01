@@ -8,8 +8,10 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/LaoQi/battlelab/agent"
@@ -20,6 +22,7 @@ import (
 
 	"github.com/LaoQi/tanya/attach"
 	"github.com/LaoQi/tanya/config"
+	"github.com/LaoQi/tanya/diag"
 	"github.com/LaoQi/tanya/notify"
 	"github.com/LaoQi/tanya/procarg"
 	"github.com/LaoQi/tanya/readline"
@@ -32,6 +35,10 @@ import (
 var (
 	version   = "dev"
 	buildTime = ""
+
+	// appLog 是诊断日志出口（nil = 未开启，方法对 nil 安全）：warning 由各调用点显式记，
+	// 错误通道的每条 KindError 经 streams 的 log 出口自动落盘。
+	appLog *diag.Logger
 )
 
 const envAllowRoot = "TANYA_ALLOW_ROOT"
@@ -76,8 +83,17 @@ func registerFlags(fs *flag.FlagSet) *cliFlags {
 }
 
 func main() {
-	// 被 run_shell 自举为「会话宿主」时直接进入宿主循环、不返回：
-	// 那是独立会话首进程，负责持有借出的 pty 并 fork 各条命令。
+	// 崩溃落盘要早于一切业务代码：还没读到配置时也要保证 panic 留下 traceback，
+	// log_file: off 会在读到配置后由 logSetup 撤销。
+	//
+	// 被 run_shell 自举为「会话宿主」的进程进入宿主循环、不返回（独立会话首进程，持有借出的 pty
+	// 并 fork 各条命令），所以这里先给它开；普通启动要等两件事之后再开：
+	// maybeReinject 会以同一 pid re-exec 一次（早开会每次启动留两条 header），
+	// applyWorkspace 会 chdir（header 里的 cwd 要记生效工作区而不是启动目录）。
+	defCrash := filepath.Join(filepath.Dir(config.DefaultLogFile()), diag.CrashName)
+	if shell.IsSessionHost() {
+		setupCrash(defCrash)
+	}
 	shell.RunSessionHostIfRequested()
 	flag.CommandLine.Init("tanya", flag.ExitOnError)
 	maybeReinject()
@@ -90,6 +106,10 @@ func main() {
 		fmt.Fprintf(os.Stderr, repl.MsgErrLineFmt+"\n", err)
 		exitNow(1)
 	}
+	if cwd, err := os.Getwd(); err == nil {
+		logCtx.setWorkspace(cwd)
+	}
+	setupCrash(defCrash)
 
 	cmd, rest := repl.ParseCommand(flag.Args())
 	if err := validateResumeFlag(cmd, *f.resume); err != nil {
@@ -141,12 +161,20 @@ func main() {
 		st.FailErr("", err)
 		exitNow(1)
 	}
+	appLog = logSetup(cfg)
+	if appLog != nil {
+		defer appLog.Close()
+		st.SetLogSink(appLog.Log)
+	}
 	if err := repl.ValidateTheme(cfg.Theme); err != nil {
 		st.FailErr("", err)
 		exitNow(1)
 	}
 	sem := repl.Semantics(cfg.Theme, cfg.Palette)
 	facts := ctty.Probe()
+	if !facts.SizeOK && facts.StdoutTTY {
+		appLog.Warn("term", "终端尺寸探测失败，按默认宽度渲染")
+	}
 	prof := term.DetectProfile(facts.StdoutTTY, facts.VT)
 	switch cfg.Colors {
 	case "on":
@@ -238,6 +266,7 @@ func main() {
 		st.FailErr("", err)
 		exitNow(1)
 	}
+	logCtx.setAgent(a)
 	var resumeID string
 	if *f.resume && cmd == repl.CmdREPL {
 		res, id, err := resumeSession(cfg, a, st)
@@ -315,6 +344,75 @@ func main() {
 	}
 }
 
+// crashHeader 是 crash.log 里每次启动的分隔行：崩溃栈紧随其后，靠它区分是哪个实例崩的。
+func crashHeader() string {
+	cwd, _ := os.Getwd()
+	return fmt.Sprintf("=== tanya %s pid=%d cwd=%s started=%s ===", version, os.Getpid(), cwd, time.Now().Format(time.RFC3339))
+}
+
+// crashPath 是已生效的 crash.log 路径（空 = 未启用）：启动时先按默认路径开一次，
+// logSetup 拿到配置后若路径相同就不再重开，避免同一次启动写两条 header。
+var crashPath string
+
+// setupCrash 让崩溃落盘指向 path；失败静默（保留上一次生效的设置）。
+func setupCrash(path string) {
+	if path == crashPath {
+		return
+	}
+	crashPath = path
+	_ = diag.SetupCrash(path, crashHeader())
+}
+
+// logSetup 按配置决定诊断日志与崩溃落盘：log_file: off 一并关掉 crash.log；
+// 打不开就静默降级（返回 nil，保留启动时的默认 crash.log），日志不得影响主流程。
+func logSetup(cfg *config.Config) *diag.Logger {
+	if strings.EqualFold(strings.TrimSpace(cfg.LogFile), diag.Off) {
+		crashPath = ""
+		diag.DisableCrash()
+		return nil
+	}
+	setupCrash(filepath.Join(filepath.Dir(cfg.LogFile), diag.CrashName))
+	lg, err := diag.Open(cfg.LogFile)
+	if err != nil {
+		return nil
+	}
+	lg.SetContext(logCtx.snapshot)
+	return lg
+}
+
+// logContext 是诊断日志的定位列（工作区 + 当前会话）：工作区在 chdir 后固定，
+// 会话随 /new、/load、/fork、交接、接管变化——故按行现取 agent 的 SessionID。
+type logContext struct {
+	mu    sync.Mutex
+	ws    string
+	agent *agent.Agent
+}
+
+func (c *logContext) setWorkspace(dir string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.ws = dir
+}
+
+func (c *logContext) setAgent(a *agent.Agent) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.agent = a
+}
+
+func (c *logContext) snapshot() diag.Context {
+	c.mu.Lock()
+	a, ws := c.agent, c.ws
+	c.mu.Unlock()
+	ctx := diag.Context{Workspace: ws}
+	if a != nil {
+		ctx.Session = a.SessionID()
+	}
+	return ctx
+}
+
+var logCtx = &logContext{}
+
 // printer 是 main 需要的输出面（repl.streams 的 Print）。
 type printer interface{ Print(text string) }
 
@@ -330,6 +428,7 @@ func runAttach(cfg *config.Config, args repl.AttachArgs, st printer) (*attach.Re
 		if err != nil {
 			return nil, false, err
 		}
+		logPrune(rep)
 		printAttachPrune(st, rep)
 		return nil, true, nil
 	}
@@ -490,6 +589,7 @@ func (o attachOps) Prune() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	logPrune(rep)
 	return attachPruneText(rep), nil
 }
 
@@ -536,6 +636,15 @@ func attachTitle(e attach.Entry) string {
 		return e.Title
 	}
 	return e.Title + " · " + e.Session
+}
+
+// logPrune 把清理结果记进诊断日志：屏幕报告只在本进程可见，
+// 事后要回答「谁在什么时候清了实例」靠这条记录。
+func logPrune(rep attach.PruneReport) {
+	if len(rep.Removed) == 0 {
+		return
+	}
+	appLog.Warn("attach", fmt.Sprintf("清理陈旧实例 %d 条: %s", len(rep.Removed), rep.Dir))
 }
 
 func printAttachPrune(st printer, rep attach.PruneReport) {
