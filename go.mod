@@ -2,8 +2,8 @@ module github.com/LaoQi/tanya
 
 go 1.26.0
 
-require github.com/LaoQi/battlelab v0.8.1
+require github.com/LaoQi/battlelab v0.8.2
 
 require gopkg.in/yaml.v3 v3.0.1
 
-require golang.org/x/sys v0.49.0
+require golang.org/x/sys v0.50.0

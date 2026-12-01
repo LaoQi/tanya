@@ -1,3 +1,18 @@
+## 2026-12-01 chore(deps): battlelab v0.8.1 → v0.8.2（vbash 修正；x/sys 升 v0.50.0）
+
+上游 `1ac0b28` 发版为 **v0.8.2**（tag 与 master 均已推 origin）。**无 API 变更**，内容全在 vbash
+与终端层：解析/求值分层收口（执行期不再解析源码）、重定向 fd 号生效与子 shell IO 隔离、
+进程替换 `<()`/`>()`（POSIX 走 FIFO，Windows 显式报错）、`[ -r ]`/`[ -w ]`/`[ -x ]` 与命令查找
+改用 `access` 语义（`-r` 对无写端 FIFO 不再阻塞）。另 `golang.org/x/sys` 随上游 v0.48.0 → v0.50.0，
+本仓随之被 MVS 抬到 v0.50.0。
+
+本仓只升 `go.mod`/`go.sum`，无代码适配；`go.sum` 经 `go mod tidy` 一并清掉旧版本哈希。升级方式
+（新 tag 的 sumdb 记录尚未缓存）：`GOFLAGS=-mod=mod GOSUMDB=off GOPROXY=direct go get github.com/LaoQi/battlelab@v0.8.2`。
+
+**验证**（`GOWORK=off`，走发布版）：`go build ./...`、`go vet ./...`、`go test ./...`（19 包全绿）、
+`make cross`（GOOS=darwin/windows 逐包 vet + 测试编译）。vbash 语义变化对 `run_shell` 的可见影响
+是「更接近真 bash」，`tanya` 侧无需改动。
+
 ## 2026-12-01 feat(diag): 诊断日志兜底——warning 与 panic 默认落盘
 
 **起因**：2026-11-30 晚一次 tanya panic 无法定位——无 core dump、会话文件无残缺、journal 无记录，
