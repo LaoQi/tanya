@@ -1,3 +1,33 @@
+## 2026-12-01 docs(readme): 重写 README——只讲项目与用法，细节归位到既有文档
+
+**起因**：README 45.9 KB / 289 行，大半是单段数百字的实现细节（终端 termios 与 `DECSC` 复位、
+虚拟 pty 宿主、思维链双写回传、日志行格式、提示符占位符、工具块折行规则），用户读不到重点；
+其中还夹着几条过期事实。作者口径：**README 只承担「介绍项目 + 怎么用」**，实现细节本就归
+`docs/design.md` 等既有文档。
+
+**改法**：按「简介 → 特性 → 安装 → 快速开始 → 使用 → 配置 → REPL → 会话管理（含接管）→
+AGENTS.md 注入 → 工具 → 终端与信号 → 文档与开发」重排，长段压成表格与短条目：
+**45,908 字节 → 14,292 字节（−69%）**、289 行 → 237 行。**只删不加**——移出的内容全部已在
+`docs/design.md`（配置表、配置分层、诊断日志、会话归档、系统提示与缓存友好、工具视图渲染、
+状态行与心跳、终端通知）、`docs/attach.md`、`docs/multimodal.md`、`docs/interactive-tty.md`、
+`docs/terminal-caps.md`、`config.example.yaml` 与 battlelab 的 `docs/vbash-capability.md` 里有权威版本，
+README 改为逐处链接，不新增重复文档。
+
+**顺手修掉的过期内容**：①「依赖仅 2 个，核心逻辑测试覆盖率 90%+」——`go.mod` 现为 3 个直接依赖，
+覆盖率说法不可验证，删除；② 工具表「关闭 `vbash` 后按平台自动选择」——vbash 是 `shell` 的取值、
+无独立开关（同一份 README 的特性段自己写了这句，两处矛盾），统一口径；③ env 清单漏
+`TANYA_IMAGE_DETAIL`，补上；④ `theme` 默认值按代码写为 `nord`（原文含糊）；⑤ 删掉早已过期的
+`global_session` 迁移通知与「直通 shell 执行面已归档」沿革。
+**补上的缺口**：`/export <路径>`（`repl` 早已实现，旧 README 完全没写）、`/reasoning` 行补
+`Ctrl+O` 实时开关、`tanya init` 建 `.tanya/` 忽略文件的询问、`/archive` 仅交互终端可用。
+
+**口径核对**（逐条对代码/二进制复核，不凭旧文照抄）：`tanya -h` 的选项与模式、`config.Default*`
+的默认值（`theme`=nord、`image_max_bytes`=10 MiB、`handoff_hint_tokens`=196000、
+`auto_archive_{threshold,keep}`=64/16）、`config` 包的 `TANYA_*` 覆盖名单、
+`tools/shell` 的超时与输出上限（60s/300s/900s、30000 字节）、`render/theme` 的七套主题名、
+`repl.completer` 的斜杠命令集、`main.go` 里 `-p` 强制 `Colors=LevelNone`（故 `ask` 默认档保留颜色、
+`-p` 不保留）。**未做代码改动**，`go build ./...` 与 `go test ./...` 不受影响。
+
 ## 2026-12-01 chore(deps): battlelab v0.8.1 → v0.8.2（vbash 修正；x/sys 升 v0.50.0）
 
 上游 `1ac0b28` 发版为 **v0.8.2**（tag 与 master 均已推 origin）。**无 API 变更**，内容全在 vbash
