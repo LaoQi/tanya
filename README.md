@@ -59,6 +59,7 @@ tanya ask "问题"      # 单发提问后退出（纯文本 + verbose 档，供�
 tanya init            # 新工作区脚手架：建 .tanya/ 与 AGENTS.md 骨架（幂等，建完即退出）
 tanya config          # 把内置默认配置示例写到 stdout（可重定向为配置文件）
 tanya attach          # 接管同一工作区里正在运行的实例
+tanya help [子命令]   # 命令行完整说明；带 ask/init/config/attach/help 时只解释该子命令
 ```
 
 ### 常用选项
@@ -73,8 +74,10 @@ tanya attach          # 接管同一工作区里正在运行的实例
 --verbose              与 --plain 同用：恢复工具块与状态行的纯文本形态
 -r, --resume           恢复当前工作区最近使用的会话（按修改时间）
 -v, --version          显示版本号
--h, --help             用法
+-h, --help             用法（精简一屏）
 ```
+
+`tanya help` 是同一份说明的完整版（带默认值与各子命令细节），`-h` 只求认得出来。
 
 - `-r` 按**修改时间**挑最近活动的会话；该会话正在同一工作区的另一实例里跑时，直接接管那个实例。
 - `-C` 在 Linux 交互 REPL 下会注入进程 argv，`ps` 里能看到可直接复跑的命令行。

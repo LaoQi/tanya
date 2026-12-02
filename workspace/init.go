@@ -14,11 +14,7 @@ const (
 	MsgInitFailFmt      = "初始化失败 %s: %w"
 	MsgInitNotDir       = "已存在但不是目录"
 	MsgInitNotFile      = "已存在但不是普通文件"
-	MsgInitNoteSessions = "会话与历史"
-	MsgInitNoteIgnore   = "忽略 .tanya/ 全部内容"
-	MsgInitNoteReadme   = "目录用途说明（勿删）"
-	MsgInitNoteAgents   = "项目说明骨架"
-	MsgInitSkipDeclined = "已选择不创建；如需：echo '*' > .tanya/.gitignore"
+	MsgInitSkipDeclined = "如需：echo '*' > .tanya/.gitignore"
 	MsgInitNoLocalDir   = "初始化需要本地会话目录名（Config.LocalDir 为空）"
 )
 
@@ -32,7 +28,6 @@ const (
 
 type InitEntry struct {
 	Path   string
-	Note   string
 	Action InitAction
 	Reason string
 }
@@ -71,19 +66,19 @@ func InitWorkspace(cfg *agent.Config, o InitOptions) (*InitReport, error) {
 		return nil, errors.New(MsgInitNoLocalDir)
 	}
 	local := filepath.Join(cwd, cfg.LocalDir)
-	e, err := ensureDir(filepath.Join(local, "sessions"), MsgInitNoteSessions)
+	e, err := ensureDir(filepath.Join(local, "sessions"))
 	if err != nil {
 		return nil, err
 	}
 	rep.Entries = append(rep.Entries, e)
 
-	e, err = ensureFile(filepath.Join(local, "README"), MsgInitNoteReadme, readmeFileContent)
+	e, err = ensureFile(filepath.Join(local, "README"), readmeFileContent)
 	if err != nil {
 		return nil, err
 	}
 	rep.Entries = append(rep.Entries, e)
 
-	e, err = ensureFile(filepath.Join(cwd, "AGENTS.md"), MsgInitNoteAgents, agentsSkeleton(filepath.Base(cwd)))
+	e, err = ensureFile(filepath.Join(cwd, "AGENTS.md"), agentsSkeleton(filepath.Base(cwd)))
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +95,7 @@ func InitWorkspace(cfg *agent.Config, o InitOptions) (*InitReport, error) {
 }
 
 func initIgnore(path string, confirm func() bool) (InitEntry, error) {
-	e := InitEntry{Path: path, Note: MsgInitNoteIgnore}
+	e := InitEntry{Path: path}
 	if fi, err := os.Stat(path); err == nil {
 		if fi.Mode().IsRegular() {
 			e.Action = InitExists
@@ -109,18 +104,18 @@ func initIgnore(path string, confirm func() bool) (InitEntry, error) {
 		return e, fmt.Errorf(MsgInitFailFmt, path, errors.New(MsgInitNotFile))
 	}
 	if confirm == nil {
-		return ensureFile(path, e.Note, ignoreFileContent)
+		return ensureFile(path, ignoreFileContent)
 	}
 	if !confirm() {
 		e.Action = InitSkipped
 		e.Reason = MsgInitSkipDeclined
 		return e, nil
 	}
-	return ensureFile(path, e.Note, ignoreFileContent)
+	return ensureFile(path, ignoreFileContent)
 }
 
-func ensureDir(path, note string) (InitEntry, error) {
-	e := InitEntry{Path: path, Note: note}
+func ensureDir(path string) (InitEntry, error) {
+	e := InitEntry{Path: path}
 	fi, err := os.Stat(path)
 	switch {
 	case err == nil && fi.IsDir():
@@ -138,8 +133,8 @@ func ensureDir(path, note string) (InitEntry, error) {
 	return e, nil
 }
 
-func ensureFile(path, note, content string) (InitEntry, error) {
-	e := InitEntry{Path: path, Note: note}
+func ensureFile(path, content string) (InitEntry, error) {
+	e := InitEntry{Path: path}
 	fi, err := os.Stat(path)
 	switch {
 	case err == nil && fi.Mode().IsRegular():

@@ -25,9 +25,9 @@ const (
 	MsgInitTagNew     = "新建"
 	MsgInitTagOld     = "已有"
 	MsgInitTagSkip    = "跳过"
-	MsgInitEntryFmt   = "  %s  %s  %s\n"
+	MsgInitEntryFmt   = "  %s  %s\n"
+	MsgInitSkipFmt    = "  %s  %s  %s\n"
 	MsgInitSessionFmt = "  会话目录 %s\n"
-	MsgInitHint       = "下一步: 运行 tanya 开始对话，可让 AI 读完目录后补全 AGENTS.md\n"
 	MsgInitUsage      = "用法: tanya init\n"
 	MsgConfigUsage    = "用法: tanya config\n"
 )
@@ -236,34 +236,31 @@ func welcomeText() string {
 	return welcomLogo + "\n输入 /help 查看命令   " + ver + "\n\n"
 }
 
-const UsageHead = `用法: tanya [模式] [选项]
-
-模式:
-  tanya                交互 REPL（默认）：多轮对话，流式输出，会话落盘
-  tanya ask "问题"     单发提问，输出后退出（默认纯文本 + verbose 档，供父代理解析）
-  tanya init           新工作区脚手架：建 .tanya/ 与 AGENTS.md 骨架（幂等，不改既有文件）
-  tanya config         把内置默认配置示例原样写到 stdout（可重定向为配置文件）
-  tanya attach         接管同一工作区里正在运行的实例（对方平滑退出，本进程继续该会话）
-                       选项: N 或 --pid N 指定实例 / --list 只列出 / --force 立即中断接管
-
-选项:
-`
-
 const (
-	FlagConfig    = "配置文件路径（默认 ~/.config/tanya/config.yaml）"
-	FlagWorkspace = "工作区目录（默认当前目录；启动时自动注入，ps 里可直接复制复跑）"
+	FlagConfig    = "配置文件"
+	FlagWorkspace = "工作区目录"
 
 	MsgBadWorkspaceDirFmt = "无效工作区 %q: %v"
-	FlagMode              = "会话存储模式 local/global/auto（默认 auto；无短名）"
-	FlagModel             = "本次运行使用的模型（默认取配置 model / TANYA_MODEL）"
-	FlagNoSave            = "会话只读：不写入会话文件（历史会话仍可列出与载入）"
-	FlagPlain             = "纯文本输出：无颜色/无动画/无工具块与状态行，stdout 只留答案与命令反馈（供父代理解析）"
-	FlagVerbose           = "与 --plain 同用：恢复工具块与状态行的纯文本形态"
+	FlagMode              = "会话存储模式"
+	FlagModel             = "模型"
+	FlagNoSave            = "不写会话文件"
+	FlagPlain             = "纯文本输出"
+	FlagVerbose           = "需与 --plain 同用"
+
+	FlagConfigLong    = "配置文件路径（默认 ~/.config/tanya/config.yaml）"
+	FlagWorkspaceLong = "工作区目录（默认当前目录；启动时注入到 argv，ps 里可直接复制复跑）"
+	FlagModeLong      = "会话存储 local/global/auto（默认 auto）"
+	FlagModelLong     = "本次运行使用的模型（默认取配置 model / TANYA_MODEL）"
+	FlagNoSaveLong    = "会话只读：不写入会话文件（历史会话仍可列出与载入）"
+	FlagPlainLong     = "纯文本输出：无颜色/动画与工具块，stdout 只留答案与命令反馈"
+	FlagVerboseLong   = "与 --plain 同用：恢复工具块与状态行的纯文本形态"
 
 	MsgVerboseRequiresPlain = "--verbose 需与 --plain 同用"
-	FlagVersion             = "显示版本号并退出"
-	FlagResume              = "恢复当前工作区最近使用的会话（按修改时间）；该会话在另一实例中则直接接管，无会话则开新会话"
-	FlagResumeMode          = "-r/--resume 只适用于交互 REPL（不能与 ask/init/config/attach 同用）"
+	FlagVersion             = "显示版本号"
+	FlagVersionLong         = "显示版本号并退出"
+	FlagResume              = "恢复最近的会话"
+	FlagResumeLong          = "恢复本工作区最近的会话（按 mtime）；被别的实例占用则直接接管，无则开新会话"
+	FlagResumeMode          = "-r/--resume 只适用于交互 REPL（不能与 ask/init/config/attach/help 同用）"
 	FlagResumeNoSaveFmt     = "-r/--resume 命中的会话 %s 正在另一实例中运行，接管需要落盘：不能与 -n/--no-save 同用"
 	FlagResumeManyFmt       = "-r/--resume 命中的会话 %s 被 %d 个实例同时持有，请用 tanya attach --pid 指定"
 	FlagResumeGoneFmt       = "实例已退出，直接载入会话 %s"

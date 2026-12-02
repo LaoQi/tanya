@@ -12,10 +12,10 @@ func TestUsageModeLinesAligned(t *testing.T) {
 		label string
 		desc  string
 	}{
-		{"  tanya", "交互 REPL（默认）"},
-		{`  tanya ask "问题"`, "单发提问"},
-		{"  tanya init", "新工作区脚手架"},
-		{"  tanya config", "把内置默认配置示例"},
+		{"  tanya", "交互 REPL"},
+		{`  tanya ask "问题"`, "单发提问后退出"},
+		{"  tanya init", "初始化工作区"},
+		{"  tanya config", "输出默认配置"},
 	}
 	col := -1
 	for _, c := range lines {

@@ -98,7 +98,7 @@ func main() {
 	flag.CommandLine.Init("tanya", flag.ExitOnError)
 	maybeReinject()
 	f := registerFlags(flag.CommandLine)
-	flag.Usage = func() { writeUsage(os.Stderr, flag.CommandLine) }
+	flag.Usage = func() { writeUsage(os.Stderr) }
 	flag.Parse()
 	ctty.EnsureUTF8()
 	defer ctty.RestoreUTF8()
@@ -133,6 +133,26 @@ func main() {
 
 	if *f.showVersion {
 		st.Print(fmt.Sprintf("tanya %s\n", version))
+		return
+	}
+	if cmd == repl.CmdHelp {
+		if rest == "" {
+			st.Print(repl.HelpHead)
+			return
+		}
+		if rest == "options" {
+			var b strings.Builder
+			b.WriteString(repl.HelpOptionsHead)
+			writeUsageRows(&b, true)
+			st.Print(b.String())
+			return
+		}
+		page, ok := repl.HelpPage(rest)
+		if !ok {
+			st.FailErr("", fmt.Errorf(repl.MsgHelpUnknownFmt, rest))
+			exitNow(1)
+		}
+		st.Print(page)
 		return
 	}
 	if cmd == repl.CmdConfig {
@@ -815,26 +835,33 @@ func envSection() string {
 	return b.String()
 }
 
-// usageRow 是帮助屏的一行：spec 是写法（常用者合并长短名、不常用者只写长名）与占位符，desc 是描述。
-type usageRow struct{ spec, desc string }
+// usageRow 是帮助屏的一行：spec 是写法（常用者合并长短名、不常用者只写长名）与占位符，
+// short 是 -h 精简屏的描述（认得出来即可），long 是 `tanya help` 完整屏的描述（带默认值与口径）。
+type usageRow struct{ spec, short, long string }
 
-// usageRows 是帮助屏的选项清单（手排：常用选项的长短名合并成一行，不常用选项只有长名）。
+// usageRows 是帮助屏的选项清单（手排）：**只有长名的排前面、长短名成对的排后面**，组内保持原有顺序。
 // 与 registerFlags 的对应关系由 main_test 的「每个已登记选项都出现在用法里」守护。
 var usageRows = []usageRow{
-	{"-c, --config <path>", repl.FlagConfig},
-	{"-C, --workspace <dir>", repl.FlagWorkspace},
-	{"--session-mode <mode>", repl.FlagMode},
-	{"--model <name>", repl.FlagModel},
-	{"-n, --no-save", repl.FlagNoSave},
-	{"-p, --plain", repl.FlagPlain},
-	{"--verbose", repl.FlagVerbose},
-	{"-r, --resume", repl.FlagResume},
-	{"-v, --version", repl.FlagVersion},
+	{"--session-mode <mode>", repl.FlagMode, repl.FlagModeLong},
+	{"--model <name>", repl.FlagModel, repl.FlagModelLong},
+	{"--verbose", repl.FlagVerbose, repl.FlagVerboseLong},
+	{"-c, --config <path>", repl.FlagConfig, repl.FlagConfigLong},
+	{"-C, --workspace <dir>", repl.FlagWorkspace, repl.FlagWorkspaceLong},
+	{"-n, --no-save", repl.FlagNoSave, repl.FlagNoSaveLong},
+	{"-p, --plain", repl.FlagPlain, repl.FlagPlainLong},
+	{"-r, --resume", repl.FlagResume, repl.FlagResumeLong},
+	{"-v, --version", repl.FlagVersion, repl.FlagVersionLong},
 }
 
-// writeUsage 打印用法：模式段为固定文案，选项段按 usageRows 手排（描述列按显示宽度对齐）。
-func writeUsage(w io.Writer, _ *flag.FlagSet) {
+// writeUsage 打印 -h 精简屏：repl.UsageHead 的模式段 + 选项段的短描述。
+func writeUsage(w io.Writer) {
 	fmt.Fprint(w, repl.UsageHead)
+	writeUsageRows(w, false)
+}
+
+// writeUsageRows 打印选项段（spec 按显示宽度对齐）：full 为真取长描述（`tanya help options`），
+// 否则取短描述（-h 精简屏）。
+func writeUsageRows(w io.Writer, full bool) {
 	col := 0
 	for _, r := range usageRows {
 		if n := term.Width(r.spec); n > col {
@@ -843,11 +870,15 @@ func writeUsage(w io.Writer, _ *flag.FlagSet) {
 	}
 	col += 2
 	for _, r := range usageRows {
+		desc := r.short
+		if full {
+			desc = r.long
+		}
 		pad := col - term.Width(r.spec)
 		if pad < 1 {
 			pad = 1
 		}
-		fmt.Fprintf(w, "  %s%s%s\n", r.spec, strings.Repeat(" ", pad), r.desc)
+		fmt.Fprintf(w, "  %s%s%s\n", r.spec, strings.Repeat(" ", pad), desc)
 	}
 }
 
@@ -913,7 +944,7 @@ func (c consoleForShell) LendFull(cmd *exec.Cmd, capture io.Writer) (shell.Lease
 }
 
 // validateResumeFlag 校验 --resume 的适用模式：它是启动即载入会话的 REPL 行为，
-// 与 ask/init/config/attach 四种子命令互斥（子命令不做 REPL 启动，attach 本身就指定了接管目标）。
+// 与 ask/init/config/attach/help 五种子命令互斥（子命令不做 REPL 启动，attach 本身就指定了接管目标）。
 func validateResumeFlag(cmd repl.Cmd, resume bool) error {
 	if !resume {
 		return nil

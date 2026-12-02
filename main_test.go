@@ -100,7 +100,7 @@ func TestUsageStartsWithHead(t *testing.T) {
 	fs := flag.NewFlagSet("tanya", flag.ContinueOnError)
 	registerFlags(fs)
 	var buf bytes.Buffer
-	writeUsage(&buf, fs)
+	writeUsage(&buf)
 	if got := buf.String(); !strings.HasPrefix(got, repl.UsageHead) {
 		t.Errorf("用法应以 UsageHead 开头:\n%s", got)
 	}
@@ -110,7 +110,7 @@ func TestUsageListsAllFlags(t *testing.T) {
 	fs := flag.NewFlagSet("tanya", flag.ContinueOnError)
 	registerFlags(fs)
 	var buf bytes.Buffer
-	writeUsage(&buf, fs)
+	writeUsage(&buf)
 	got := buf.String()
 	fs.VisitAll(func(f *flag.Flag) {
 		if !strings.Contains(got, "-"+f.Name) {
@@ -660,7 +660,7 @@ func TestWorkspaceFlagRegistered(t *testing.T) {
 		t.Fatalf("应登记 -%s", procarg.Flag)
 	}
 	var buf bytes.Buffer
-	writeUsage(&buf, fs)
+	writeUsage(&buf)
 	if !strings.Contains(buf.String(), "-"+procarg.Flag) {
 		t.Errorf("用法应列出 -%s:\n%s", procarg.Flag, buf.String())
 	}
@@ -777,7 +777,7 @@ func TestResumeFlagRegistered(t *testing.T) {
 		t.Error("session-mode 不常用，不应再有 -m 短名")
 	}
 	var buf bytes.Buffer
-	writeUsage(&buf, fs)
+	writeUsage(&buf)
 	got := buf.String()
 	for _, name := range []string{"-r, --resume", "--config", "--workspace", "--session-mode", "--version"} {
 		if !strings.Contains(got, name) {

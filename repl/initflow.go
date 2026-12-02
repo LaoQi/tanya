@@ -42,7 +42,7 @@ func runInit(st *streams, sem theme.Semantics, prof term.Profile, cfg *agent.Con
 	if err != nil {
 		return err
 	}
-	printInit(st, sem, prof, rep)
+	printInit(st, sem, prof, rep, cfg.LocalDir)
 	return nil
 }
 
@@ -61,20 +61,21 @@ func askIgnore(st *streams, tty io.Reader) bool {
 	}
 }
 
-func printInit(st *streams, sem theme.Semantics, prof term.Profile, rep *workspace.InitReport) {
+func printInit(st *streams, sem theme.Semantics, prof term.Profile, rep *workspace.InitReport, localDir string) {
 	for _, e := range rep.Entries {
 		path := relPath(rep.Workspace, e.Path)
 		switch e.Action {
 		case workspace.InitCreated:
-			st.Print(fmt.Sprintf(MsgInitEntryFmt, sem.Ok.With(prof).Sprint(MsgInitTagNew), path, e.Note))
+			st.Print(fmt.Sprintf(MsgInitEntryFmt, sem.Ok.With(prof).Sprint(MsgInitTagNew), path))
 		case workspace.InitExists:
-			st.Print(fmt.Sprintf(MsgInitEntryFmt, sem.Dim.With(prof).Sprint(MsgInitTagOld), path, e.Note))
+			st.Print(fmt.Sprintf(MsgInitEntryFmt, sem.Dim.With(prof).Sprint(MsgInitTagOld), path))
 		default:
-			st.Print(fmt.Sprintf(MsgInitEntryFmt, sem.Dim.With(prof).Sprint(MsgInitTagSkip), path, e.Reason))
+			st.Print(fmt.Sprintf(MsgInitSkipFmt, sem.Dim.With(prof).Sprint(MsgInitTagSkip), path, e.Reason))
 		}
 	}
-	st.Print(fmt.Sprintf(MsgInitSessionFmt, homePath(rep.SessionDir)))
-	st.Print(MsgInitHint)
+	if rep.SessionDir != filepath.Join(rep.Workspace, localDir, "sessions") {
+		st.Print(fmt.Sprintf(MsgInitSessionFmt, homePath(rep.SessionDir)))
+	}
 }
 
 func relPath(base, path string) string {

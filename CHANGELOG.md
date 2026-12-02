@@ -1,3 +1,81 @@
+## 2026-12-02 feat(cli): `-h` 精简为认得出来即可，新增 `tanya help [子命令]` 承载完整说明
+
+**起因**：`-h` 一屏里塞了默认值、影响面与实现解释——`-r` 那行 115 列、`-p` 110 列，80 列终端必折行，
+而描述列是手算对齐的，一折就散；`attach` 的 `--prune` 只在 `MsgAttachUsage` 里有，帮助屏漏报。
+
+**改法**：
+
+- **两档说明共用一份清单**：`main.usageRows` 由 `{spec, desc}` 扩成 `{spec, short, long}`，`main.writeUsageRows(w, full)`
+  按档取描述；选项段顺序为**只有长名的排前面、长短名成对的排后面**（组内保持原序）。`-h` 走 `repl.UsageHead` + `short`；
+  `tanya help options` 走 `long`；`tanya help` 无参只列子命令，细节按需单查。spec 只写一处，两档不会漂。
+- **精简屏只留认得出来的信息**：`-p, --plain`「纯文本输出」四字、`-c`「配置文件」；默认值/影响面/实现解释全移进完整屏。
+  唯一例外：`tanya help` 那行把可用子命令列全（`ask init config attach help`），否则无从发现；`attach` 保留
+  `用法: tanya attach [N|--pid N] [--list] [--force] [--prune]` 子行（顺带补上原先漏掉的 `--prune`）。
+- **新增 `help` 子命令**：`repl.CmdHelp` + `repl/usage.go` 的 `HelpPage(name)`，五页（`ask`/`init`/`config`/`attach`/`help`）
+  各自说明用法、行为与关键约束（如 `ask` 照常落盘、`-n` 才不写；`attach` 需落盘不能与 `-n` 同用），另一页 `options` 给选项长描述。
+  无参**只列可用子命令**（不铺全量细节，查什么单独查）；未知子命令报 `错误: 未知子命令 "x"（可用: ask init config attach options help）` 并以 1 退出。
+- **位置与门禁**：`tanya help` 分支排在 `config.Load` 之前——不读配置、不探测终端，配置损坏时照样能看；输出走 stdout、
+  退出 0。`-r help` 按既有纪律报互斥（`FlagResumeMode` 文案补 `help`）。
+
+**改后精简屏**（最长 69 列，整屏 22 行）：
+
+```
+用法: tanya [模式] [选项]
+
+模式:
+  tanya                交互 REPL
+  tanya ask "问题"     单发提问后退出
+  tanya init           初始化工作区
+  tanya config         输出默认配置
+  tanya attach         接管运行中的实例
+                       参数: [N|--pid N] [--list] [--force] [--prune]
+  tanya help [子命令]  命令行完整说明
+                       子命令: ask init config attach help
+
+选项:
+  --session-mode <mode>  会话存储模式
+  --model <name>         模型
+  --verbose              需与 --plain 同用
+  -c, --config <path>    配置文件
+  -C, --workspace <dir>  工作区目录
+  -n, --no-save          不写会话文件
+  -p, --plain            纯文本输出
+  -r, --resume           恢复最近的会话
+  -v, --version          显示版本号
+```
+
+**验证**：`go build`/`vet`/`test ./...` 全绿；`make build` 后实测 `-h`、`tanya help`、五页子命令、未知子命令（1 退出）、
+`-r help`（互斥）与 `tanya help ask | head` 的管道场景。README 的「运行模式/常用选项」与 `docs/design.md`《用法文本》同批更新。
+
+## 2026-12-02 refactor(cli): `tanya init` 报告瘦身——条目去掉说明列、删末尾「下一步」提示
+
+**起因**：报告一屏五行里三处是同义重复。条目后的说明（`会话与历史`/`目录用途说明（勿删）`/`项目说明骨架`/
+`忽略 .tanya/ 全部内容`）把路径名已经说清的事再说一遍；`会话目录 <路径>` 与第一行 `.tanya/sessions` 完全重复；
+末行 `下一步: 运行 tanya 开始对话，可让 AI 读完目录后补全 AGENTS.md` 是废话——建完即退，再跑 `tanya` 是显然的下一步，
+而 AGENTS.md 每次会话本来就会被自动读取，无需提示「让 AI 读完目录后补全」。
+
+**改法**：
+
+- **条目只留「标记 + 路径」**：`workspace.InitEntry` 删除 `Note` 字段与 `MsgInitNote*` 四个常量，`ensureDir`/`ensureFile`
+  不再收说明参数；`repl` 侧新建/已有走 `MsgInitEntryFmt`（两列），跳过的忽略文件行另走 `MsgInitSkipFmt`（第三列是补建命令）。
+- **删末行提示**：`MsgInitHint` 删除；被拒绝的忽略文件行同时去掉「已选择不创建；」前缀，只留 `如需：echo '*' > .tanya/.gitignore`。
+- **会话目录行改为条件打印**：仅当 `InitReport.SessionDir != <工作区>/<LocalDir>/sessions` 时打印——`--session-mode global`
+  或自定义 `data_dir` 下仍需如实报告真实落点，默认路径下该行与第一行同义，不再重复。
+
+**改后输出**：
+
+```
+初始化工作区 /tmp/initdemo
+  新建  .tanya/sessions
+  新建  .tanya/README
+  新建  AGENTS.md
+  新建  .tanya/.gitignore
+```
+
+**验证**：`go build`/`vet`/`test ./...` 全绿；`make build` 后实测三种场景——默认工作区（无会话目录行）、
+`--session-mode global`（末行报 `~/.local/share/tanya/workspaces/<hash>/sessions`）、伪终端里答 `n`（跳过行带补建命令）与二次运行（全「已有」）。
+`docs/design.md`《init 模式》同批更新（顺带把文档里的 `resolveSessionDir` 更正为实际的 `agent.SessionDirFor`）。
+
 ## 2026-12-02 feat(cli): `tanya init` 改为纯脚手架命令——建完即退出、非交互不再询问
 
 **起因**：外部调用（父代理的 `run_shell`、脚本）没法干净地用 `tanya init`。现场：agent 在 `~/workspace/3DPrint`

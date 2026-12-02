@@ -33,10 +33,18 @@ func initStreams(t *testing.T, mode outMode) (*streams, *syncBuf, *syncBuf) {
 
 func runInitStrip(t *testing.T, mode outMode, tty string) (string, error) {
 	t.Helper()
+	return runInitStripTweak(t, mode, tty, nil)
+}
+
+func runInitStripTweak(t *testing.T, mode outMode, tty string, tweak func(*config.Config)) (string, error) {
+	t.Helper()
 	st, out, _ := initStreams(t, mode)
 	cfg, err := config.Load("")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if tweak != nil {
+		tweak(cfg)
 	}
 	var r io.Reader
 	if tty != "" {
@@ -61,14 +69,17 @@ func TestRunInitReportInteractiveYes(t *testing.T) {
 	}
 	for _, want := range []string{
 		MsgInitAskIgnore,
-		MsgInitTagNew + "  " + initRel("sessions") + "  会话与历史",
-		MsgInitTagNew + "  " + initRel(".gitignore") + "  忽略 .tanya/ 全部内容",
-		MsgInitTagNew + "  AGENTS.md  项目说明骨架",
-		"  会话目录 " + homePath(filepath.Join(dir, ".tanya", "sessions")),
-		MsgInitHint,
+		MsgInitTagNew + "  " + initRel("sessions") + "\n",
+		MsgInitTagNew + "  " + initRel(".gitignore") + "\n",
+		MsgInitTagNew + "  AGENTS.md\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("报告缺少 %q:\n%s", want, got)
+		}
+	}
+	for _, unwanted := range []string{"会话目录", "下一步", "会话与历史", "项目说明骨架"} {
+		if strings.Contains(got, unwanted) {
+			t.Errorf("报告不应含 %q:\n%s", unwanted, got)
 		}
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".tanya", ".gitignore")); err != nil {
@@ -91,10 +102,11 @@ func TestRunInitReportNonInteractive(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, ".tanya", ".gitignore")); err != nil {
 		t.Errorf("非交互应写入忽略文件: %v", err)
 	}
-	for _, want := range []string{MsgInitTagNew + "  AGENTS.md", MsgInitHint} {
-		if !strings.Contains(got, want) {
-			t.Errorf("报告缺少 %q:\n%s", want, got)
-		}
+	if want := MsgInitTagNew + "  AGENTS.md\n"; !strings.Contains(got, want) {
+		t.Errorf("报告缺少 %q:\n%s", want, got)
+	}
+	if strings.Contains(got, "下一步") {
+		t.Errorf("报告不应含下一步提示:\n%s", got)
 	}
 }
 
@@ -170,6 +182,26 @@ func TestRunInitIdempotent(t *testing.T) {
 		if !strings.Contains(again, want) {
 			t.Errorf("二次运行缺少 %q:\n%s", want, again)
 		}
+	}
+}
+
+func TestRunInitGlobalReportsSessionDir(t *testing.T) {
+	dir := initWorkdir(t)
+	got, err := runInitStripTweak(t, modeRich, "y\n", func(c *config.Config) {
+		c.SessionMode = "global"
+		c.DataDir = t.TempDir()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "  会话目录 ") {
+		t.Errorf("非本地落点应如实报告会话目录:\n%s", got)
+	}
+	if strings.Contains(got, "  会话目录 "+homePath(filepath.Join(dir, ".tanya", "sessions"))) {
+		t.Errorf("global 落点不应报成本地会话目录:\n%s", got)
+	}
+	if !strings.Contains(got, MsgInitTagNew+"  AGENTS.md") {
+		t.Errorf("报告缺少条目:\n%s", got)
 	}
 }
 

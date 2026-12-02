@@ -15,6 +15,7 @@ const (
 	CmdInit
 	CmdConfig
 	CmdAttach
+	CmdHelp
 )
 
 // AttachArgs 是 attach 子命令自己的选项（写在子命令之后：tanya attach --pid N 或 tanya attach N）。
@@ -119,6 +120,8 @@ func ParseCommand(args []string) (Cmd, string) {
 		return CmdConfig, strings.Join(args[1:], " ")
 	case "attach":
 		return CmdAttach, strings.Join(args[1:], " ")
+	case "help":
+		return CmdHelp, strings.Join(args[1:], " ")
 	default:
 		return CmdREPL, ""
 	}
