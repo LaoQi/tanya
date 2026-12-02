@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LaoQi/battlelab/tools/shell"
+	"github.com/LaoQi/battlelab/agent"
 	"github.com/LaoQi/tanya/render/present"
 )
 
@@ -88,15 +88,17 @@ func TestRenderToolStartCommandOmitted(t *testing.T) {
 }
 
 func TestResultViewStatusAndBody(t *testing.T) {
-	r := &shell.Result{
-		Stdout:   []shell.Chunk{{Data: "ok\n"}},
-		Stderr:   []shell.Chunk{{Data: "boom\n"}},
+	r := &agent.Output{
+		Streams: []agent.Stream{
+			{Chunks: []agent.Chunk{{Data: "ok\n"}}},
+			{Stderr: true, Chunks: []agent.Chunk{{Data: "boom\n"}}},
+		},
 		Duration: 1500 * time.Millisecond,
 		ExitCode: 0,
 	}
 	v, ok := resultView("", r, 80, 20)
 	if !ok {
-		t.Fatal("shell.Result 应由自带视图处理")
+		t.Fatal("结构化执行结果应由自带视图处理")
 	}
 	if want := "exit 0 · 1.5s · 2 行"; v.Status != want {
 		t.Errorf("状态行 = %q, want %q", v.Status, want)
@@ -111,7 +113,7 @@ func TestResultViewTruncatesMiddle(t *testing.T) {
 	for i := 1; i <= 10; i++ {
 		lines = append(lines, fmt.Sprintf("L%02d", i))
 	}
-	r := &shell.Result{Stdout: []shell.Chunk{{Data: strings.Join(lines, "\n") + "\n"}}}
+	r := &agent.Output{Streams: []agent.Stream{{Chunks: []agent.Chunk{{Data: strings.Join(lines, "\n") + "\n"}}}}}
 	v, _ := resultView("", r, 80, 4)
 	body := strings.Split(strings.Trim(v.Body, "\n"), "\n")
 	if len(body) != headLines+tailLines {
@@ -126,9 +128,9 @@ func TestResultViewTruncatesMiddle(t *testing.T) {
 }
 
 func TestResultViewTruncationMarkerAndStatus(t *testing.T) {
-	r := &shell.Result{
-		Stdout: []shell.Chunk{{Truncated: 2048}, {Data: "x\n"}},
-		Err:    "cwd 不存在",
+	r := &agent.Output{
+		Streams: []agent.Stream{{Chunks: []agent.Chunk{{Truncated: 2048}, {Data: "x\n"}}}},
+		Err:     "cwd 不存在",
 	}
 	v, _ := resultView("", r, 80, 20)
 	if !strings.Contains(v.Body, "…中间省略 2048 字节…") {
@@ -139,10 +141,10 @@ func TestResultViewTruncationMarkerAndStatus(t *testing.T) {
 	}
 }
 
-func TestResultViewRejectsForeignMeta(t *testing.T) {
-	for _, meta := range []any{nil, "text", &struct{}{}} {
-		if _, ok := resultView("", meta, 80, 20); ok {
-			t.Errorf("非 *shell.Result 不应被认领: %#v", meta)
+func TestResultViewRejectsForeignOutput(t *testing.T) {
+	for _, output := range []any{nil, (*agent.Output)(nil), "text"} {
+		if _, ok := resultView("", output, 80, 20); ok {
+			t.Errorf("非 *agent.Output 不应被认领: %#v", output)
 		}
 	}
 }

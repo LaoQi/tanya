@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/LaoQi/battlelab/tools/shell"
+	"github.com/LaoQi/battlelab/agent"
 	"github.com/LaoQi/tanya/render/present"
 	"github.com/LaoQi/tanya/render/term"
 )
@@ -90,8 +90,8 @@ func commandLines(cmd string, width int) []string {
 
 // resultView 渲染 run_shell 结果：合并 stdout/stderr（stderr 行带 2| 前缀）、按总行数截断，
 // 状态行 = 退出/中断/超时状态 · 耗时 · 行数。
-func resultView(_ string, meta any, width, maxLines int) (present.View, bool) {
-	r, ok := meta.(*shell.Result)
+func resultView(_ string, output any, width, maxLines int) (present.View, bool) {
+	r, ok := output.(*agent.Output)
 	if !ok || r == nil {
 		return present.View{}, false
 	}
@@ -106,17 +106,14 @@ func resultView(_ string, meta any, width, maxLines int) (present.View, bool) {
 	return present.View{Body: present.Indent(lines), Status: strings.Join(parts, " · ")}, true
 }
 
-func shellView(r *shell.Result, width, maxLines int) ([]string, string, int, bool) {
-	stdoutLines := chunkLines(r.Stdout)
-	stderrLines := chunkLines(r.Stderr)
-	total := len(stdoutLines) + len(stderrLines)
-	tagged := make([]tagLine, 0, total)
-	for _, l := range stdoutLines {
-		tagged = append(tagged, tagLine{l, false})
+func shellView(r *agent.Output, width, maxLines int) ([]string, string, int, bool) {
+	var tagged []tagLine
+	for _, s := range r.Streams {
+		for _, l := range chunkLines(s.Chunks) {
+			tagged = append(tagged, tagLine{l, s.Stderr})
+		}
 	}
-	for _, l := range stderrLines {
-		tagged = append(tagged, tagLine{l, true})
-	}
+	total := len(tagged)
 	view := tagged
 	trunc := false
 	if total > maxLines {
@@ -138,7 +135,7 @@ func shellView(r *shell.Result, width, maxLines int) ([]string, string, int, boo
 	return lines, shellStatus(r), total, trunc
 }
 
-func chunkLines(chunks []shell.Chunk) []string {
+func chunkLines(chunks []agent.Chunk) []string {
 	var out []string
 	for _, c := range chunks {
 		if c.Truncated > 0 {
@@ -152,7 +149,7 @@ func chunkLines(chunks []shell.Chunk) []string {
 	return out
 }
 
-func shellStatus(r *shell.Result) string {
+func shellStatus(r *agent.Output) string {
 	switch {
 	case r.Interrupted && r.NotStarted:
 		return msgNotStarted

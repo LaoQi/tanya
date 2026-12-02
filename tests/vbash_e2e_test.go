@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LaoQi/battlelab/agent"
 	"github.com/LaoQi/battlelab/tools/shell"
 )
 
@@ -38,16 +39,16 @@ func vbashTTYTool(t *testing.T, c shell.Console) *shell.Tool {
 	return tool
 }
 
-func runVbashArgs(t *testing.T, c shell.Console, args map[string]any) *shell.Result {
+func runVbashArgs(t *testing.T, c shell.Console, args map[string]any) *agent.Output {
 	t.Helper()
 	raw, err := json.Marshal(args)
 	if err != nil {
 		t.Fatal(err)
 	}
 	res := vbashTTYTool(t, c).Invoke(context.Background(), string(raw))
-	r, ok := res.Meta.(*shell.Result)
-	if !ok || r == nil {
-		t.Fatalf("应返回 *shell.Result: %+v", res)
+	r := res.Output
+	if r == nil {
+		t.Fatalf("应返回结构化执行结果: %+v", res)
 	}
 	return r
 }

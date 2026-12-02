@@ -33,7 +33,7 @@ type View struct {
 type ToolView struct {
 	Title  string
 	Args   func(argsJSON string, width int) (ArgsView, bool)
-	Result func(text string, meta any, width, maxLines int) (View, bool)
+	Result func(text string, output any, width, maxLines int) (View, bool)
 }
 
 // Registry 按工具名索引视图，装配期注入、运行期冻结（与工具注入同语义）。

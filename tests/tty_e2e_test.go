@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/LaoQi/battlelab/agent"
 	"github.com/LaoQi/battlelab/tools/shell"
 	"github.com/LaoQi/tanya/readline"
 	"golang.org/x/sys/unix"
@@ -59,26 +60,31 @@ func realTTYTool(t *testing.T, c shell.Console) *shell.Tool {
 	return tool
 }
 
-func runArgs(t *testing.T, c shell.Console, args map[string]any) *shell.Result {
+func runArgs(t *testing.T, c shell.Console, args map[string]any) *agent.Output {
 	t.Helper()
 	raw, err := json.Marshal(args)
 	if err != nil {
 		t.Fatal(err)
 	}
 	res := realTTYTool(t, c).Invoke(context.Background(), string(raw))
-	r, ok := res.Meta.(*shell.Result)
-	if !ok || r == nil {
-		t.Fatalf("应返回 *shell.Result: %+v", res)
+	r := res.Output
+	if r == nil {
+		t.Fatalf("应返回结构化执行结果: %+v", res)
 	}
 	return r
 }
 
 func newReadlineConsole() shell.Console { return rlConsole{readline.NewConsole()} }
 
-func stdoutOf(r *shell.Result) string {
+func stdoutOf(r *agent.Output) string {
 	var b strings.Builder
-	for _, c := range r.Stdout {
-		b.WriteString(c.Data)
+	for _, s := range r.Streams {
+		if s.Stderr {
+			continue
+		}
+		for _, c := range s.Chunks {
+			b.WriteString(c.Data)
+		}
 	}
 	return b.String()
 }
@@ -167,9 +173,6 @@ func TestRunShellFullCwdRealTTYE2E(t *testing.T) {
 	got, err := filepath.EvalSymlinks(strings.TrimSpace(stdoutOf(r)))
 	if err != nil || got != dir {
 		t.Fatalf("桥接下 cwd 未生效: got %q (%v) want %q; res=%+v", got, err, dir, r)
-	}
-	if r.Cwd != dir {
-		t.Errorf("Cwd = %q want %q", r.Cwd, dir)
 	}
 }
 

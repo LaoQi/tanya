@@ -1,3 +1,23 @@
+## 2026-12-02 refactor(views): run_shell 视图改读 `agent.Output`，不再依赖 `tools/shell`
+
+**起因**：battlelab 把 `ToolResult.Meta any` 换成类型化的 `Output`（见 battlelab 同日 CHANGELOG），
+表现层的结构化载荷只剩一种形状——视图不必再「断言失败就回落」，只区分「有结构化结果 / 没有」。
+
+**改法**：
+- `views/shell`：断言对象 `*shell.Result` → `*agent.Output`，`shellView` 按 `Output.Streams` 顺序遍历（`Stderr` 标记来源），
+  `chunkLines`/`shellStatus` 改吃契约侧形状；排版、文案、状态行拼装逐字节不变。
+- `present.ToolView.Result` 的第二个参数 `meta any` 改名 `output any`（语义从「任意元数据」收窄为「契约里的结构化结果」），
+  `present` 仍不依赖 battlelab。
+- `repl/toolview.go` 传 `res.Output`；`repl`、`views/shell` 的测试夹具与 `tests/*_e2e_test.go` 的 helper 同步
+  （`stdoutOf` 按流过滤，`Result.Cwd` 的断言由 pwd 输出替回）。
+- 第三方工具视图的探针改用 `*agent.Output`：`ToolResult` 只承载一种结构化载荷，视图注册这个缝合机制本身未变。
+
+**依赖**：`views/shell` 的 battlelab 依赖从 `tools/shell` 变成 `agent`（只为取 `Output`/`Stream`/`Chunk` 三个名字），
+`go list -deps` 90 → 204。该包计划并进其他包，合并后再评估取哪个 import，本次不动。
+
+**验证**：`gofmt -l` 干净、`go build/vet ./...`、`go test ./...` 全绿、`make build` + `render_audit` 19 项 PASS
+（工具块与参数块逐字节不变）；ivan `build/vet/test` 全绿且源码零改动。
+
 ## 2026-12-02 refactor(tests): 测试专用包 `integration` 改名 `tests`——名字直接说明「全是测试」
 
 **起因**：`integration/` 没有任何运行时功能（只有 3 行 `doc.go` 占位），装的全是跨包真终端/端到端用例；

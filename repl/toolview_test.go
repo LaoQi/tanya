@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/LaoQi/battlelab/agent"
-	"github.com/LaoQi/battlelab/tools/shell"
 	"github.com/LaoQi/tanya/render/present"
 	"github.com/LaoQi/tanya/render/term"
 	"github.com/LaoQi/tanya/render/theme"
@@ -47,8 +46,8 @@ func TestRenderToolStartBadJSON(t *testing.T) {
 }
 
 func TestRenderToolEndShortOutput(t *testing.T) {
-	res := agent.ToolResult{Meta: &shell.Result{
-		Stdout:   []shell.Chunk{{Data: "line1\nline2\nline3\n"}},
+	res := agent.ToolResult{Output: &agent.Output{
+		Streams:  []agent.Stream{{Chunks: []agent.Chunk{{Data: "line1\nline2\nline3\n"}}}},
 		Duration: 250 * time.Millisecond,
 		ExitCode: 0,
 	}}
@@ -66,8 +65,8 @@ func TestRenderToolEndLongOutput(t *testing.T) {
 	for i := 1; i <= 30; i++ {
 		sb.WriteString("L" + strings.Repeat("x", i) + "\n")
 	}
-	res := agent.ToolResult{Meta: &shell.Result{
-		Stdout: []shell.Chunk{{Data: sb.String()}},
+	res := agent.ToolResult{Output: &agent.Output{
+		Streams: []agent.Stream{{Chunks: []agent.Chunk{{Data: sb.String()}}}},
 	}}
 	got := renderToolEnd(ttyRich(), testSem(), "run_shell", `{"command":"seq"}`, res, 80, 20)
 	if strings.Contains(got, "L4x\n") || strings.Contains(got, "L28") {
@@ -82,8 +81,8 @@ func TestRenderToolEndLongOutput(t *testing.T) {
 }
 
 func TestRenderToolEndFailStatus(t *testing.T) {
-	res := agent.ToolResult{Meta: &shell.Result{
-		Stderr:   []shell.Chunk{{Data: "oops"}},
+	res := agent.ToolResult{Output: &agent.Output{
+		Streams:  []agent.Stream{{Stderr: true, Chunks: []agent.Chunk{{Data: "oops"}}}},
 		ExitCode: 2,
 	}}
 	got := renderToolEnd(ttyRich(), testSem(), "run_shell", `{"command":"false"}`, res, 80, 20)
@@ -96,24 +95,24 @@ func TestRenderToolEndFailStatus(t *testing.T) {
 }
 
 func TestRenderToolEndTimeoutInterrupt(t *testing.T) {
-	res := agent.ToolResult{Meta: &shell.Result{TimedOut: true, Duration: 3 * time.Second}}
+	res := agent.ToolResult{Output: &agent.Output{TimedOut: true, Duration: 3 * time.Second}}
 	got := renderToolEnd(ttyRich(), testSem(), "run_shell", `{"command":"sleep"}`, res, 80, 20)
 	if !strings.Contains(got, "执行超时") || !strings.Contains(got, "3.0s") {
 		t.Errorf("got %q", got)
 	}
-	res2 := agent.ToolResult{Meta: &shell.Result{Interrupted: true}}
+	res2 := agent.ToolResult{Output: &agent.Output{Interrupted: true}}
 	if got := renderToolEnd(ttyRich(), testSem(), "run_shell", `{}`, res2, 80, 20); !strings.Contains(got, "已中断") {
 		t.Errorf("got %q", got)
 	}
-	res3 := agent.ToolResult{Meta: &shell.Result{Interrupted: true, NotStarted: true}}
+	res3 := agent.ToolResult{Output: &agent.Output{Interrupted: true, NotStarted: true}}
 	if got := renderToolEnd(ttyRich(), testSem(), "run_shell", `{}`, res3, 80, 20); !strings.Contains(got, "未执行") {
 		t.Errorf("got %q", got)
 	}
 }
 
 func TestRenderToolEndTruncateLongLine(t *testing.T) {
-	res := agent.ToolResult{Meta: &shell.Result{
-		Stdout: []shell.Chunk{{Data: strings.Repeat("a", 200) + "\n"}},
+	res := agent.ToolResult{Output: &agent.Output{
+		Streams: []agent.Stream{{Chunks: []agent.Chunk{{Data: strings.Repeat("a", 200) + "\n"}}}},
 	}}
 	got := renderToolEnd(ttyRich(), testSem(), "run_shell", `{"command":"cat"}`, res, 80, 20)
 	if n := strings.Count(got, "\n"); n != 4 {
@@ -135,21 +134,10 @@ func TestRenderToolEndBuiltin(t *testing.T) {
 	}
 }
 
-func TestRenderToolEndMetaFallback(t *testing.T) {
-	cases := []struct {
-		name string
-		res  agent.ToolResult
-	}{
-		{"Meta 为 nil", agent.ToolResult{Text: "纯文本结果"}},
-		{"Meta 异类型", agent.ToolResult{Text: "纯文本结果", Meta: "不是 ShellResult"}},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			got := renderToolEnd(ttyRich(), testSem(), "run_shell", `{"command":"x"}`, c.res, 80, 20)
-			if !strings.Contains(got, "纯文本结果") {
-				t.Errorf("Meta 不可断言时应回落文本渲染: %q", got)
-			}
-		})
+func TestRenderToolEndOutputFallback(t *testing.T) {
+	got := renderToolEnd(ttyRich(), testSem(), "run_shell", `{"command":"x"}`, agent.ToolResult{Text: "纯文本结果"}, 80, 20)
+	if !strings.Contains(got, "纯文本结果") {
+		t.Errorf("无结构化结果时应回落文本渲染: %q", got)
 	}
 }
 
@@ -162,11 +150,11 @@ func TestRenderToolEndBuiltinError(t *testing.T) {
 }
 
 func TestRenderToolEndTruncationMarker(t *testing.T) {
-	res := agent.ToolResult{Meta: &shell.Result{
-		Stdout: []shell.Chunk{
+	res := agent.ToolResult{Output: &agent.Output{
+		Streams: []agent.Stream{{Chunks: []agent.Chunk{
 			{Data: "head\n"},
 			{Data: "tail\n", Truncated: 9999},
-		},
+		}}},
 	}}
 	got := renderToolEnd(ttyRich(), testSem(), "run_shell", `{}`, res, 80, 20)
 	if !strings.Contains(got, "中间省略 9999 字节") {
@@ -257,8 +245,8 @@ func TestRenderResponseInfoErrorPath(t *testing.T) {
 
 func TestRenderToolBlocksNoWrap(t *testing.T) {
 	long := `{"command":"go build ./... && go vet ./... && go test ./repl/ ./style/ ./readline/ ./agent/ -count=1 2>&1 | tail -40"}`
-	res := agent.ToolResult{Meta: &shell.Result{
-		Stdout:   []shell.Chunk{{Data: strings.Repeat("输出内容宽字符测试", 30) + "\n"}},
+	res := agent.ToolResult{Output: &agent.Output{
+		Streams:  []agent.Stream{{Chunks: []agent.Chunk{{Data: strings.Repeat("输出内容宽字符测试", 30) + "\n"}}}},
 		Duration: 250 * time.Millisecond,
 		ExitCode: 0,
 	}}
@@ -358,7 +346,7 @@ func TestToolViewInteractive(t *testing.T) {
 	view.heart.interval = 10 * time.Millisecond
 	view.Handle(agent.Event{Kind: agent.EventToolStart, ToolName: "run_shell", ToolArgs: `{"command":"sudo -S true"}`, Interactive: true})
 	time.Sleep(30 * time.Millisecond)
-	view.Handle(agent.Event{Kind: agent.EventToolEnd, ToolName: "run_shell", ToolArgs: `{"command":"sudo -S true"}`, Interactive: true, Result: agent.ToolResult{Meta: &shell.Result{Command: "sudo -S true", ExitCode: 1}}})
+	view.Handle(agent.Event{Kind: agent.EventToolEnd, ToolName: "run_shell", ToolArgs: `{"command":"sudo -S true"}`, Interactive: true, Result: agent.ToolResult{Output: &agent.Output{ExitCode: 1}}})
 	out := buf.String()
 	if !strings.Contains(out, "等待终端输入") {
 		t.Errorf("交互模式应打印引导行: %q", out)
@@ -384,7 +372,7 @@ func TestToolViewNonInteractive(t *testing.T) {
 	view.heart.interval = 10 * time.Millisecond
 	view.Handle(agent.Event{Kind: agent.EventToolStart, ToolName: "run_shell", ToolArgs: `{"command":"echo hi"}`})
 	time.Sleep(30 * time.Millisecond)
-	view.Handle(agent.Event{Kind: agent.EventToolEnd, ToolName: "run_shell", ToolArgs: `{"command":"echo hi"}`, Result: agent.ToolResult{Meta: &shell.Result{Command: "echo hi", ExitCode: 0}}})
+	view.Handle(agent.Event{Kind: agent.EventToolEnd, ToolName: "run_shell", ToolArgs: `{"command":"echo hi"}`, Result: agent.ToolResult{Output: &agent.Output{ExitCode: 0}}})
 	out := buf.String()
 	if out == "" {
 		t.Fatal("输出为空则负向断言会静默通过")
@@ -405,8 +393,8 @@ func TestToolViewNonInteractive(t *testing.T) {
 
 func TestRenderToolEndAppendNoTitle(t *testing.T) {
 	prof := term.Profile{TTY: true, Colors: term.Level16}
-	res := agent.ToolResult{Meta: &shell.Result{
-		Stdout:   []shell.Chunk{{Data: "hi\n"}},
+	res := agent.ToolResult{Output: &agent.Output{
+		Streams:  []agent.Stream{{Chunks: []agent.Chunk{{Data: "hi\n"}}}},
 		Duration: 2 * time.Millisecond,
 	}}
 	got := RenderToolEndAppend(testSem(), prof, "run_shell", res, testViews(), 80, 20)
@@ -441,8 +429,8 @@ func TestRenderToolEndAppendKeepsCwdTitleOnlyOnce(t *testing.T) {
 
 func TestRenderToolEndANSIDirectView(t *testing.T) {
 	prof := term.Profile{TTY: true, Colors: term.Level16}
-	res := agent.ToolResult{Meta: &shell.Result{
-		Stdout:   []shell.Chunk{{Data: "logo\n\x1b[90m版本行\x1b[0m\n"}},
+	res := agent.ToolResult{Output: &agent.Output{
+		Streams:  []agent.Stream{{Chunks: []agent.Chunk{{Data: "logo\n\x1b[90m版本行\x1b[0m\n"}}}},
 		Duration: 100 * time.Millisecond,
 	}}
 	got := renderToolEnd(prof, testSem(), "run_shell", `{"command":"printf"}`, res, 80, 20)
@@ -461,8 +449,8 @@ func TestRenderToolEndANSIDirectView(t *testing.T) {
 
 func TestRenderToolEndPlainBlockIntegrity(t *testing.T) {
 	prof := term.Profile{TTY: true, Colors: term.Level16}
-	res := agent.ToolResult{Meta: &shell.Result{
-		Stdout:   []shell.Chunk{{Data: "a\x1b[2Kb\rc\n"}},
+	res := agent.ToolResult{Output: &agent.Output{
+		Streams:  []agent.Stream{{Chunks: []agent.Chunk{{Data: "a\x1b[2Kb\rc\n"}}}},
 		Duration: 100 * time.Millisecond,
 	}}
 	got := renderToolEnd(prof, testSem(), "run_shell", `{"command":"echo"}`, res, 80, 20)
@@ -482,8 +470,8 @@ func TestRenderToolEndPlainBlockIntegrity(t *testing.T) {
 
 func TestRenderToolEndNonTTYNoEscape(t *testing.T) {
 	prof := term.Profile{TTY: false, Colors: term.LevelNone}
-	res := agent.ToolResult{Meta: &shell.Result{
-		Stdout:   []shell.Chunk{{Data: "\x1b[31mred\x1b[0m\n"}},
+	res := agent.ToolResult{Output: &agent.Output{
+		Streams:  []agent.Stream{{Chunks: []agent.Chunk{{Data: "\x1b[31mred\x1b[0m\n"}}}},
 		Duration: 100 * time.Millisecond,
 	}}
 	got := renderToolEnd(prof, testSem(), "run_shell", `{"command":"echo"}`, res, 80, 20)
@@ -494,9 +482,11 @@ func TestRenderToolEndNonTTYNoEscape(t *testing.T) {
 
 func TestRenderToolEndSGRMixedStderr(t *testing.T) {
 	prof := term.Profile{TTY: true, Colors: term.Level16}
-	res := agent.ToolResult{Meta: &shell.Result{
-		Stdout:   []shell.Chunk{{Data: "plain\n"}},
-		Stderr:   []shell.Chunk{{Data: "\x1b[91merr\x1b[0m\n"}},
+	res := agent.ToolResult{Output: &agent.Output{
+		Streams: []agent.Stream{
+			{Chunks: []agent.Chunk{{Data: "plain\n"}}},
+			{Stderr: true, Chunks: []agent.Chunk{{Data: "\x1b[91merr\x1b[0m\n"}}},
+		},
 		Duration: 100 * time.Millisecond,
 	}}
 	got := renderToolEnd(prof, testSem(), "run_shell", `{}`, res, 80, 20)
@@ -814,7 +804,7 @@ func TestToolBlockSingleWrite(t *testing.T) {
 	view.Handle(agent.Event{Kind: agent.EventToolStart, ToolName: "run_shell", ToolArgs: `{"command":"echo hi"}`})
 	before := wc.count()
 	view.Handle(agent.Event{Kind: agent.EventToolEnd, ToolName: "run_shell", ToolArgs: `{"command":"echo hi"}`,
-		Result: agent.ToolResult{Meta: &shell.Result{Command: "echo hi", Stdout: []shell.Chunk{{Data: "hi\n"}}, ExitCode: 0}}})
+		Result: agent.ToolResult{Output: &agent.Output{Streams: []agent.Stream{{Chunks: []agent.Chunk{{Data: "hi\n"}}}}, ExitCode: 0}}})
 	writes := wc.writes()[before:]
 	if len(writes) == 0 || writes[0] != "\n" {
 		t.Fatalf("收尾应先补一个换行收尾心跳行，实际 %q", writes)
@@ -847,7 +837,7 @@ func TestToolViewStateFields(t *testing.T) {
 	}
 	view.Handle(agent.Event{Kind: agent.EventToolStart, ToolName: "run_shell", ToolArgs: `{"command":"echo hi"}`})
 	view.Handle(agent.Event{Kind: agent.EventToolEnd, ToolName: "run_shell", ToolArgs: `{"command":"echo hi"}`,
-		Result: agent.ToolResult{Meta: &shell.Result{Command: "echo hi", Stdout: []shell.Chunk{{Data: "hi\n"}}, ExitCode: 0}}})
+		Result: agent.ToolResult{Output: &agent.Output{Streams: []agent.Stream{{Chunks: []agent.Chunk{{Data: "hi\n"}}}}, ExitCode: 0}}})
 	if !view.justEnded || view.dirty {
 		t.Errorf("工具块结束应置 justEnded 并清 dirty: justEnded=%v dirty=%v", view.justEnded, view.dirty)
 	}
@@ -892,7 +882,7 @@ func TestToolStatusLineSanitized(t *testing.T) {
 	var out syncBuf
 	st := NewStreams(&out, &syncBuf{}, modePlainVerbose)
 	view := NewToolView(st, plainProf, testSem(), func() int { return 80 }, 20, testViews())
-	res := agent.ToolResult{Meta: &shell.Result{Cwd: "/tmp/\x1b[2Kx", Err: "cwd 不存在或不是目录: /tmp/\x1b[2Kx"}}
+	res := agent.ToolResult{Output: &agent.Output{Err: "cwd 不存在或不是目录: /tmp/\x1b[2Kx"}}
 	view.Handle(agent.Event{Kind: agent.EventToolEnd, ToolName: "run_shell", ToolArgs: `{}`, Result: res})
 	got := out.String()
 	if strings.Contains(got, "\x1b[2K") {
@@ -910,11 +900,12 @@ func TestThirdPartyToolView(t *testing.T) {
 		Args: func(args string, width int) (present.ArgsView, bool) {
 			return present.ArgsView{Inline: "Q=" + args}, true
 		},
-		Result: func(_ string, meta any, width, maxLines int) (present.View, bool) {
-			if meta == nil {
+		Result: func(_ string, output any, width, maxLines int) (present.View, bool) {
+			out, ok := output.(*agent.Output)
+			if !ok || out == nil {
 				return present.View{}, false
 			}
-			return present.View{Body: "  [custom] " + fmt.Sprint(meta) + "\n", Status: "custom"}, true
+			return present.View{Body: fmt.Sprintf("  [custom] exit %d\n", out.ExitCode), Status: "custom"}, true
 		},
 	})
 
@@ -925,8 +916,8 @@ func TestThirdPartyToolView(t *testing.T) {
 		t.Errorf("未注册的工具应走通用键值渲染: %q", got)
 	}
 
-	block := RenderToolEndAppend(testSem(), ttyRich(), "lookup", agent.ToolResult{Text: "plain", Meta: "M"}, views, 80, 20)
-	if !strings.Contains(block, "[custom] M") || !strings.Contains(block, "custom") {
+	block := RenderToolEndAppend(testSem(), ttyRich(), "lookup", agent.ToolResult{Text: "plain", Output: &agent.Output{ExitCode: 3}}, views, 80, 20)
+	if !strings.Contains(block, "[custom] exit 3") || !strings.Contains(block, "custom") {
 		t.Errorf("注册的工具应走自带结果视图: %q", block)
 	}
 	fallback := RenderToolEndAppend(testSem(), ttyRich(), "lookup", agent.ToolResult{Text: "plain text"}, views, 80, 20)

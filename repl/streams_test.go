@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/LaoQi/battlelab/agent"
-	"github.com/LaoQi/battlelab/tools/shell"
 	"github.com/LaoQi/tanya/texts"
 )
 
@@ -123,7 +122,7 @@ func TestOutputAtomicNoInterleave(t *testing.T) {
 	close(stop)
 	wg.Wait()
 	view.Handle(agent.Event{Kind: agent.EventToolEnd, ToolName: "run_shell", ToolArgs: `{"command":"sleep 1"}`,
-		Result: agent.ToolResult{Meta: &shell.Result{Command: "sleep 1", ExitCode: 0}}})
+		Result: agent.ToolResult{Output: &agent.Output{ExitCode: 0}}})
 
 	got := buf.String()
 	if pairs == 0 {

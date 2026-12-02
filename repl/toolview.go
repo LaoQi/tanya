@@ -88,7 +88,7 @@ func genericArgsView(args string, width int) present.ArgsView {
 
 func toolEndBody(name string, res agent.ToolResult, views *present.Registry, width, maxLines int) (string, string) {
 	var body, status string
-	if v, ok := views.Result(name, res.Text, res.Meta, width, maxLines); ok {
+	if v, ok := views.Result(name, res.Text, res.Output, width, maxLines); ok {
 		body, status = v.Body, v.Status
 	} else {
 		lines, s := textView(res.Text, width, maxLines)
