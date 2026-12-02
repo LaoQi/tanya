@@ -28,12 +28,12 @@ type View struct {
 	Status string
 }
 
-// ToolView 是一个工具的自带渲染：两个回调都返回 ok=false 表示「本视图不处理，走通用回落」。
+// ToolView 是一个工具自带的标题与参数区：Args 返回 ok=false 表示「本视图不处理参数，走通用回落」。
 // Title 非空时顶替工具名作为标题显示名（如 run_shell 显示为实际 shell 名 + `$`）。
+// 结果区不在视图里：工具结果只有「结构化事实（Output）」与「纯文本（Text）」两种形态，渲染统一（见 repl/outputview.go）。
 type ToolView struct {
-	Title  string
-	Args   func(argsJSON string, width int) (ArgsView, bool)
-	Result func(text string, output any, width, maxLines int) (View, bool)
+	Title string
+	Args  func(argsJSON string, width int) (ArgsView, bool)
 }
 
 // Registry 按工具名索引视图，装配期注入、运行期冻结（与工具注入同语义）。
@@ -65,14 +65,6 @@ func (r *Registry) Args(name, argsJSON string, width int) (ArgsView, bool) {
 		return ArgsView{}, false
 	}
 	return v.Args(argsJSON, width)
-}
-
-func (r *Registry) Result(name, text string, meta any, width, maxLines int) (View, bool) {
-	v, ok := r.lookup(name)
-	if !ok || v.Result == nil {
-		return View{}, false
-	}
-	return v.Result(text, meta, width, maxLines)
 }
 
 func (r *Registry) lookup(name string) (ToolView, bool) {

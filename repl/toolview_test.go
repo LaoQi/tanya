@@ -22,7 +22,7 @@ import (
 const testCommandPrefix = "  $ "
 
 func renderToolEnd(prof term.Profile, sem theme.Semantics, name, args string, res agent.ToolResult, width, maxLines int) string {
-	return sem.Dim.With(prof).Frame(RenderToolStart(name, args, testViews(), width)) + RenderToolEndAppend(sem, prof, name, res, testViews(), width, maxLines)
+	return sem.Dim.With(prof).Frame(RenderToolStart(name, args, testViews(), width)) + RenderToolEndAppend(sem, prof, res, width, maxLines)
 }
 
 func TestRenderToolStart(t *testing.T) {
@@ -397,7 +397,7 @@ func TestRenderToolEndAppendNoTitle(t *testing.T) {
 		Streams:  []agent.Stream{{Chunks: []agent.Chunk{{Data: "hi\n"}}}},
 		Duration: 2 * time.Millisecond,
 	}}
-	got := RenderToolEndAppend(testSem(), prof, "run_shell", res, testViews(), 80, 20)
+	got := RenderToolEndAppend(testSem(), prof, res, 80, 20)
 	if strings.Contains(got, "▸") {
 		t.Errorf("追加式 ToolEnd 不应重复标题: %q", got)
 	}
@@ -418,7 +418,7 @@ func TestRenderToolEndAppendKeepsCwdTitleOnlyOnce(t *testing.T) {
 	args := `{"command":"ls -la","cwd":"/tmp/abc"}`
 	res := agent.ToolResult{Text: "ok"}
 	start := RenderToolStart("run_shell", args, testViews(), 80)
-	end := RenderToolEndAppend(testSem(), prof, "run_shell", res, testViews(), 80, 20)
+	end := RenderToolEndAppend(testSem(), prof, res, 80, 20)
 	if n := strings.Count(start+end, "cwd: /tmp/abc"); n != 1 {
 		t.Errorf("cwd 行应只在 ToolStart 出现一次，实际 %d 次: %q", n, start+end)
 	}
@@ -669,7 +669,7 @@ func TestRenderToolStartCwd(t *testing.T) {
 	if !strings.HasPrefix(got, "\n▸ vbash$\n  cwd: /tmp/abc\n  $ ls -la\n") {
 		t.Errorf("应为首行工具名、cwd 与命令各占一行: %q", got)
 	}
-	end := RenderToolEndAppend(testSem(), ttyRich(), "run_shell", agent.ToolResult{Text: "ok"}, testViews(), 80, 20)
+	end := RenderToolEndAppend(testSem(), ttyRich(), agent.ToolResult{Text: "ok"}, 80, 20)
 	if strings.Contains(end, "▸ vbash$") || strings.Contains(end, "cwd: /tmp/abc") {
 		t.Errorf("追加式收尾不应重复标题与 cwd 行: %q", end)
 	}
@@ -893,36 +893,31 @@ func TestToolStatusLineSanitized(t *testing.T) {
 	}
 }
 
-// TestThirdPartyToolView 锁住可插拔性：注册了自带视图的工具走它，未注册的走通用回落。
+// TestThirdPartyToolView 锁住可插拔性：注册了自带视图的工具，标题与参数区走它的实现，未注册的走通用回落；
+// 结果区不参与分派——有 Output 就按事实渲染，没有就回落文本。
 func TestThirdPartyToolView(t *testing.T) {
 	views := present.NewRegistry()
 	views.Register("lookup", present.ToolView{
+		Title: "LOOKUP",
 		Args: func(args string, width int) (present.ArgsView, bool) {
 			return present.ArgsView{Inline: "Q=" + args}, true
 		},
-		Result: func(_ string, output any, width, maxLines int) (present.View, bool) {
-			out, ok := output.(*agent.Output)
-			if !ok || out == nil {
-				return present.View{}, false
-			}
-			return present.View{Body: fmt.Sprintf("  [custom] exit %d\n", out.ExitCode), Status: "custom"}, true
-		},
 	})
 
-	if got := RenderToolStart("lookup", `{"q":"x"}`, views, 80); !strings.Contains(got, "Q=") {
-		t.Errorf("注册的工具应走自带参数视图: %q", got)
+	if got := RenderToolStart("lookup", `{"q":"x"}`, views, 80); !strings.Contains(got, "LOOKUP") || !strings.Contains(got, "Q=") {
+		t.Errorf("注册的工具应走自带标题与参数视图: %q", got)
 	}
 	if got := RenderToolStart("calc", `{"expression":"1+1"}`, views, 80); !strings.Contains(got, "expression: 1+1") {
 		t.Errorf("未注册的工具应走通用键值渲染: %q", got)
 	}
 
-	block := RenderToolEndAppend(testSem(), ttyRich(), "lookup", agent.ToolResult{Text: "plain", Output: &agent.Output{ExitCode: 3}}, views, 80, 20)
-	if !strings.Contains(block, "[custom] exit 3") || !strings.Contains(block, "custom") {
-		t.Errorf("注册的工具应走自带结果视图: %q", block)
+	block := RenderToolEndAppend(testSem(), ttyRich(), agent.ToolResult{Text: "plain", Output: &agent.Output{ExitCode: 3}}, 80, 20)
+	if !strings.Contains(block, "exit 3") {
+		t.Errorf("结构化结果应按事实渲染（与是否注册视图无关）: %q", block)
 	}
-	fallback := RenderToolEndAppend(testSem(), ttyRich(), "lookup", agent.ToolResult{Text: "plain text"}, views, 80, 20)
-	if !strings.Contains(fallback, "plain text") || strings.Contains(fallback, "[custom]") {
-		t.Errorf("自带视图不处理时应回落通用文本: %q", fallback)
+	fallback := RenderToolEndAppend(testSem(), ttyRich(), agent.ToolResult{Text: "plain text"}, 80, 20)
+	if !strings.Contains(fallback, "plain text") {
+		t.Errorf("无结构化结果时应回落通用文本: %q", fallback)
 	}
 }
 

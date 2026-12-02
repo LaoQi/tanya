@@ -162,9 +162,19 @@ const (
 	MsgUsagePairFmt = "%s/+%s"  // prompt/+completion：斜杠分隔，`+` 标出本次新增输出
 	MsgTpsFmt       = "%.1ft/s" // 单次请求的输出速度（completion tokens / 首字之后的窗口）
 
-	MsgInteractiveHint = "  ⏎ 等待终端输入，请在下方直接应答\n"
-	MsgArgsOmittedFmt  = "… 省略 %d 行（完整参数见 /history）"
-	MsgArgPairFmt      = "%s: %s"
+	MsgInteractiveHint   = "  ⏎ 等待终端输入，请在下方直接应答\n"
+	MsgToolCmdOmittedFmt = "… 省略 %d 行（完整命令见 /history）"
+	MsgToolTimeoutSecFmt = "%ds"
+
+	MsgToolLinesFmt      = "%d 行"
+	MsgToolExitFmt       = "exit %d"
+	MsgToolErrFmt        = "错误: %s"
+	MsgToolInterrupted   = "已中断"
+	MsgToolNotStarted    = "未执行"
+	MsgToolTimedOut      = "执行超时"
+	MsgToolTruncBytesFmt = "…中间省略 %d 字节…"
+	MsgArgsOmittedFmt    = "… 省略 %d 行（完整参数见 /history）"
+	MsgArgPairFmt        = "%s: %s"
 )
 
 const (

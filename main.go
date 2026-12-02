@@ -31,7 +31,6 @@ import (
 	"github.com/LaoQi/tanya/repl/notify"
 	"github.com/LaoQi/tanya/texts"
 	"github.com/LaoQi/tanya/types"
-	"github.com/LaoQi/tanya/views/shell"
 )
 
 var (
@@ -273,7 +272,7 @@ func main() {
 	}
 	termFacts := repl.TermFacts{Cols: facts.Cols, ColsOK: facts.SizeOK}
 	views := present.NewRegistry()
-	views.Register("run_shell", shellview.View(inv.Name))
+	views.Register("run_shell", repl.ShellView(inv.Name))
 	sink := repl.NewToolView(st, prof, sem, repl.LiveWidth(con, termFacts), cfg.ToolOutputLines, views)
 
 	if cmd == cli.CmdAsk {

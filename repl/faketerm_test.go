@@ -15,7 +15,6 @@ import (
 	"github.com/LaoQi/tanya/cli"
 	"github.com/LaoQi/tanya/readline"
 	"github.com/LaoQi/tanya/render/present"
-	"github.com/LaoQi/tanya/views/shell"
 )
 
 // syncBuf 让测试断言与心跳 goroutine 的写入互斥，-race 下安全。
@@ -272,7 +271,7 @@ func (f *fakeTerm) ReadEvent() (readline.Event, error) {
 // 使 repl 侧既有渲染 golden 仍走真实视图；标题显示名即 `vbash$`。
 func testViews() *present.Registry {
 	r := present.NewRegistry()
-	r.Register("run_shell", shellview.View("vbash"))
+	r.Register("run_shell", ShellView("vbash"))
 	return r
 }
 

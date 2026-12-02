@@ -1,3 +1,25 @@
+## 2026-12-02 refactor(repl): 合并 `views/shell`——结果区改成通用渲染，标题与参数区留在 `repl`
+
+**问题**：`views/` 是个空命名空间（只装 `shell/` 一个子目录，且目录名 `views/shell` 与包名 `shellview` 不一致）；
+`present.ToolView.Result` 回调只有**一个注册方**（`shellview`）和**一个调用点**（`repl/toolview.go`），而这唯一的实现
+做的正是「把 `Output` 渲成正文 + 状态行」——`Output` 类型化之后（battlelab 同日改动），这件事与具体工具无关，
+不该再走「按工具名分派回调」的路径。
+
+**改法**：
+- 结果区 → `repl/outputview.go`（`outputView`）：合并 stdout/stderr（stderr 行带 `2| `）、头 3 尾 2 行截断、
+  状态行 = 状态 · 耗时 · 行数；只读 `Output` 的事实，任何工具一视同仁。没有 `Output` 时仍回落 `textView(res.Text)`
+- `present.ToolView` 收缩为 `Title` + `Args`，`Registry.Result` 删除；`RenderToolEndAppend` 不再收 `name`/`views`
+- `run_shell` 的标题与参数区 → `repl/shellview.go`（`ShellView(shellName)`，标题即实际 shell 名 + `$`），
+  `main` 装配改为 `views.Register("run_shell", repl.ShellView(inv.Name))`；`views/` 目录删除
+- 工具结果与参数区的用户可见文案进 `texts`（`MsgTool*`），口径不变：文案只在 `texts`
+
+**影响**：第三方工具不再能自定义结果渲染——结果区对「有 `Output` / 只有 `Text`」两种形态统一处理，标题与参数区
+仍可经 `present.ToolView` 自定义。对外 API 变化：`present.ToolView.Result`、`Registry.Result` 删除，
+`RenderToolEndAppend` 少了两个参数（工作区内调用点全部同批改完）。
+
+**验证**：`gofmt -l` 干净、`go build/vet ./...`、`go test ./...` 全绿、`make cross`（darwin/windows）OK、
+`make build` + `render_audit` 19 项 PASS（工具块与参数块逐字节不变）、ivan 源码零改动全绿。
+
 ## 2026-12-02 refactor(notify): 外部通知程序改注入执行入口与引号规则，`repl` 不再依赖 `tools/shell`
 
 **问题**：`repl/notify.Command` 直接持有 `shell.Invocation`/`shell.RunOptions`/`shell.Kind`，于是 `repl` 的生产代码
