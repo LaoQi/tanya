@@ -1,3 +1,39 @@
+## 2026-12-02 refactor(tests): 测试专用包 `integration` 改名 `tests`——名字直接说明「全是测试」
+
+**起因**：`integration/` 没有任何运行时功能（只有 3 行 `doc.go` 占位），装的全是跨包真终端/端到端用例；
+但单看目录名只能读成「集成（功能）包」，看不出这是测试目录，容易被误用为放生产代码的地方。
+
+**改法**：
+
+- 目录 `integration/` → `tests/`，包名 `integration` → `tests`（4 个文件，含 `doc.go`）
+- `tests/doc.go` 描述内容：跨包与端到端用例（readline × run_shell、vbash 交互）；单包行为测试由各包自己的
+  `_test.go` 承载（Go 的测试文件与包同目录，本就搬不进来）；`doc.go` 的作用（让包在所有平台存在）保留
+- `AGENTS.md` 结构段与包粒度判据同步（`tests` 的 `TestMain`）
+- 无代码引用需改（包内无导出符号、无 import）
+
+**验证**：`gofmt -l` 干净、`go build ./...`、`go vet ./...`、`go test ./...` 全绿、`make cross`（darwin/windows）OK；
+`go test ./tests/` 通过（无 pty 时真终端用例按既有逻辑 skip）。
+
+## 2026-12-02 refactor(repl): 顶层包 `notify` 收进 `repl/notify/` 子包——通知的触发与行为同归 REPL
+
+**起因**：`notify` 的消费者只有 `repl`（载荷类型）与 `main`（装配外部程序），语义上是 REPL 注意力机制的行为半边；
+顶层包形态让它看起来像可跨前台复用的公共件，实际 `ivan` 不 import tanya 任何包。
+
+**改法**：
+
+- `notify/notify.go` → `repl/notify/notify.go`、`notify/notify_test.go` → `repl/notify/notify_test.go`
+  （包名不变，import 路径变为 `github.com/LaoQi/tanya/repl/notify`）
+- `repl/notify.go` → `repl/notifier.go`（触发语义：`Notifier`/`NotifyReason`/`notifySink`/`payloadOf`），避免与子目录同名；
+  其测试 `repl/notify_test.go` → `repl/notifier_test.go`
+- 引用更新：`main.go`（`notify.NewCommand` 装配）、`repl/notifier.go`、`repl/notifier_test.go`
+- 顶层包 10 → 9；`repl` 父包仍不直接 import `battlelab/tools/shell`（依赖只在子包）
+- 文档：`AGENTS.md` 结构段（删 `notify/`、`repl/` 补触发与行为）；`docs/design.md`《终端通知》路径同步并更正过时表述
+  （`tools/shell.CommandNotifier` → `repl/notify.Command`）
+
+**验证**：`gofmt -l` 干净、`go build ./...`、`go vet ./...`、`go test ./...` 全绿、`make cross`（darwin/windows）OK；
+`go list ./...` 顶层包 9 个、`repl/notify` 为子包；子包 8 例（模板校验/三种 shell 引号/Render）与父包 `repl.Notifier`
+分发用例全部通过。
+
 ## 2026-12-02 refactor(cli,types): 接管契约抽 `types`、`attach` 包并入 `cli`——`repl` 只依赖注入接口
 
 **起因**：`attach`（676 行）被 `repl`（被接管方）与 `cli`（接管方）双向使用，于是只能作为共享叶子存在；

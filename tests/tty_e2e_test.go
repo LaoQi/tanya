@@ -1,9 +1,9 @@
 //go:build linux
 
-// Package integration 承载跨包、需要真终端（readline.Console）的集成用例。
+// Package tests 承载跨包、需要真终端（readline.Console）的端到端用例。
 // 放在 tanya 侧是刻意的：battlelab/tools 不依赖任何终端所有权实现（readline），
 // 二者的结合只在 tanya 内部成立。
-package integration
+package tests
 
 import (
 	"context"

@@ -7,8 +7,8 @@ import (
 	"github.com/LaoQi/battlelab/agent"
 	"github.com/LaoQi/battlelab/ctty"
 
-	"github.com/LaoQi/tanya/notify"
 	"github.com/LaoQi/tanya/render/term"
+	"github.com/LaoQi/tanya/repl/notify"
 	"github.com/LaoQi/tanya/texts"
 )
 
