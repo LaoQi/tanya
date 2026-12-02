@@ -1,4 +1,4 @@
-package attach
+package cli
 
 import (
 	"net"
@@ -85,7 +85,7 @@ func (s *Server) serve(c net.Conn) {
 	}
 	_ = cc.SetReadDeadline(time.Time{})
 	gone := watchGone(c)
-	s.h.Takeover(m.Takeover.Force, Peer{gone: gone}, func(res Result) error {
+	s.h.Takeover(m.Takeover.Force, peer{gone: gone}, func(res Result) error {
 		return cc.send(message{Result: &res})
 	})
 }

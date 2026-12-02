@@ -1,3 +1,30 @@
+## 2026-12-02 refactor(cli,types): 接管契约抽 `types`、`attach` 包并入 `cli`——`repl` 只依赖注入接口
+
+**起因**：`attach`（676 行）被 `repl`（被接管方）与 `cli`（接管方）双向使用，于是只能作为共享叶子存在；
+而 `repl` 需要的其实是「注册 + 监听 + 应答」这组行为。把**契约**（线上类型与 Host/Handler 接口）抽到叶子包 `types`、
+**实现**整体并入 `cli`，`repl` 改为经 `main` 注入的 `types.Host` 使用接管能力，顶层包 `attach` 随之删除。
+
+**改法**：
+
+- 新增 `types/`（零内部依赖，按关注点分两类文件）：
+  - `types/attach.go`：线上契约——`Hello`/`Request`/`Result`、`Code*`/`Msg*`、`Magic`/`Version`/握手与写超时、`ForceWaitTimeout`
+  - `types/instance.go`：实例与注入契约——`Entry`、`Peer`、`Handler`、`Server`、`Host`、`HostFactory`、`State*`、`Kind*`
+- `attach/` 全部实现迁入 `cli/`（`attachproto.go`/`attachserver.go`/`attachclient.go`/`attachentry.go`/`attachprune.go`/
+  `attachendpoint.go`/`attachio.go`，新增 `attachhost.go` 的 `NewAttachHost`），类型以别名指向 `types.*`；
+  删除顶层包 `attach`，顶层包 11 → 10
+- `repl` 不再 import `attach`：`Takeover` 满足 `types.Handler`，注册/监听走注入的 `types.Host`，
+  新增 `repl.WithAttachHost(types.HostFactory)`，`takeover` 改 `*types.Result`
+- `main` 装配 `repl.WithAttachHost(cli.NewAttachHost)`；`cli.RunAttach` 返回 `*types.Result`
+- 测试：`attach/` 用例迁 `cli/attachproto_test.go`/`attachprune_test.go`/`attachprune_internal_test.go`/`attachtestutil_test.go`；
+  repl 接管用例经 `cli.NewAttachHost` 注入（`faketerm_test.go` 统一装配）
+- 文档：`AGENTS.md` 结构段（删 `attach/`、新增 `types/`、`cli/` 补接管全链路）与约束段/包粒度判据；
+  `docs/attach.md` 全篇包名与符号；`docs/design.md` 归属段与 `cli.Snapshot`
+
+**验证**：`gofmt -l` 干净、`go build ./...`、`go vet ./...`、`go test ./...` 全绿、`make cross`（darwin/windows）OK；
+`go list -deps ./repl` 无 `cli`/`attach`、`go list -deps ./cli` 无 `repl`；真机 pty 回归：`attach --list`
+（pid/tty/状态/标题/会话）、`attach` 接管成功（B 打印「已接管会话 …」、A 打印「已交由另一进程接管」并退出、列表清空）、
+`--prune` 正常。
+
 ## 2026-12-02 refactor(cli): `init` 子命令的文件与符号改名——`initworkspace`→`scaffold`、`initflow`→`init`
 
 **起因**：`initworkspace` 是 `workspace/` 包一脉留下的名字，早已不表示内容（该文件只建

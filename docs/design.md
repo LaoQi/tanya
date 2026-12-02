@@ -1,6 +1,6 @@
 # tanya 核心设计
 
-> 归属（2026-10-22）：`agent`/`tools`/`ctty` 的实现与设计文档已迁至 `battlelab` 仓（见该仓 `docs/`）；本文中描述这三部分的章节（LLM 接入、回合循环、工具、会话与归档、交接、事件、prompt 缓存、控制终端原语、run_shell、read_image）代码路径按 battlelab 仓阅读，`repl`/`readline`/`render`/`attach`/`config` 仍在本仓。
+> 归属（2026-10-22）：`agent`/`tools`/`ctty` 的实现与设计文档已迁至 `battlelab` 仓（见该仓 `docs/`）；本文中描述这三部分的章节（LLM 接入、回合循环、工具、会话与归档、交接、事件、prompt 缓存、控制终端原语、run_shell、read_image）代码路径按 battlelab 仓阅读，`repl`/`readline`/`render`/`cli`/`types`/`config` 仍在本仓。
 
 ## 定位
 
@@ -114,8 +114,8 @@ $ ps -eo pid,args
 - **三条出口**：①无候选 → 静默开新会话（不报错、不打提示）；②目标无活体持有者 → `Agent.LoadSession` 载入；③目标被另一实例持有 → **走现有 attach 路径接管**（`runAttach` 带 `--pid`），对方平滑退出、本进程续写同一文件。
 - **顺序不变量**：先定会话、再查持有者。反过来（先排除有实例的再取最新）会选错——A 拿着旧会话 S1、S2 更新但无人持有时应载入 S2，而非接管 A。
 - **报告时机**：载入时由 `Run` 在欢迎屏之后、`autoArchivePrompt()` **之前**打 `已载入会话 <id>`（`WithResume` 注入 id）——先载入再自动归档，恢复的会话才稳定落在 `Exclude` 面上；接管时复用既有 `MsgAttachTakenOverFmt`（「已接管会话 X（来自另一进程 · 工作区）」），不再追加载入行。
-- **互斥与边角**：`-r`/`--resume` 只适用于交互 REPL（与 `ask`/`init`/`config`/`attach` 四种子命令互斥，`cli.ValidateResumeFlag`；`init` 建完即退、不启动 REPL，故不存在「先脚手架再载入」的组合）；`-r -n` 且目标被持有 → 报错（接管必须落盘）；持有者多于一个 → 报错列出（对齐 attach「不自动选择」的既有纪律）；**竞态回落**：快照判定有持有者、到接管时对方已退出（`attach.Alive` 为假）→ 直接载入并提示一行（此时无并发写者，与「无人持有」同态），其余接管错误照常抛出。
-- **不改 battlelab**：`SessionInfo.ModTime`、`ListSessions`、`RunDirFor`、`attach.Snapshot` 全部现成，改动集中在 `main` 与 `repl`。
+- **互斥与边角**：`-r`/`--resume` 只适用于交互 REPL（与 `ask`/`init`/`config`/`attach` 四种子命令互斥，`cli.ValidateResumeFlag`；`init` 建完即退、不启动 REPL，故不存在「先脚手架再载入」的组合）；`-r -n` 且目标被持有 → 报错（接管必须落盘）；持有者多于一个 → 报错列出（对齐 attach「不自动选择」的既有纪律）；**竞态回落**：快照判定有持有者、到接管时对方已退出（`cli.Alive` 为假）→ 直接载入并提示一行（此时无并发写者，与「无人持有」同态），其余接管错误照常抛出。
+- **不改 battlelab**：`SessionInfo.ModTime`、`ListSessions`、`RunDirFor`、`cli.Snapshot` 全部现成，改动集中在 `main` 与 `repl`。
 
 ## LLM 接入
 

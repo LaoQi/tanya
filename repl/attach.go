@@ -9,16 +9,16 @@ import (
 	"time"
 
 	"github.com/LaoQi/battlelab/agent"
-	"github.com/LaoQi/tanya/attach"
 	"github.com/LaoQi/tanya/readline"
 	"github.com/LaoQi/tanya/texts"
+	"github.com/LaoQi/tanya/types"
 )
 
 // handover 是一次进行中的接管请求：主循环在交接点交付结果，serve goroutine 写出并回报。
 type handover struct {
 	force   bool
 	gone    <-chan struct{}
-	deliver chan attach.Result
+	deliver chan types.Result
 	outcome chan error
 	abort   chan struct{}
 }
@@ -35,7 +35,7 @@ type attachState struct {
 
 // startAttach 注册运行实例并起控制服务；平台或设备不支持时静默降级（不注册）。
 func (r *REPL) startAttach() {
-	if r.agent == nil {
+	if r.agent == nil || r.attachNew == nil {
 		return
 	}
 	dir, ok := r.agent.RunDir()
@@ -46,11 +46,15 @@ func (r *REPL) startAttach() {
 	if !ok || !p.Attachable() {
 		return
 	}
-	r.attachDir = dir
-	r.attachTTY = attach.TTYName()
+	host := r.attachNew(dir)
+	if host == nil {
+		return
+	}
+	r.attachHost = host
+	r.attachTTY = host.TTYName()
 	r.attachStarted = time.Now()
 	r.snapshot()
-	srv, err := attach.Serve(dir, os.Getpid(), r)
+	srv, err := host.Start(r)
 	if err != nil {
 		r.st.out.emit(KindNotice, texts.MsgAttachDisabled)
 		return
@@ -131,8 +135,8 @@ func (r *REPL) writeEntry() {
 	r.takeMu.Lock()
 	st := r.takeState
 	r.takeMu.Unlock()
-	e := attach.Entry{
-		V:           attach.Version,
+	e := types.Entry{
+		V:           types.Version,
 		PID:         os.Getpid(),
 		Sock:        r.attachSrv.SockPath(),
 		TTY:         r.attachTTY,
@@ -145,17 +149,17 @@ func (r *REPL) writeEntry() {
 		Started:     r.attachStarted,
 		Updated:     time.Now(),
 	}
-	_ = attach.WriteEntry(r.attachDir, e)
+	_ = r.attachHost.Register(e)
 }
 
 func entryState(st attachState) string {
 	switch {
 	case st.busy:
-		return attach.StateBusy
+		return types.StateBusy
 	case st.archived != "":
-		return attach.StateReadOnly
+		return types.StateReadOnly
 	}
-	return attach.StateIdle
+	return types.StateIdle
 }
 
 // noticeLine 识别 tanya 自己写入的单行方括号事实行（接管/中断/错误），标题不取它们。
@@ -182,22 +186,22 @@ func sessionTitle(msgs []agent.Message, workspace string) string {
 	return "tanya · " + filepath.Base(workspace)
 }
 
-// Takeover 实现 attach.Handler：受理一次接管请求，或立即拒绝。
-func (r *REPL) Takeover(force bool, peer attach.Peer, reply func(attach.Result) error) {
+// Takeover 实现 types.Handler：受理一次接管请求，或立即拒绝。
+func (r *REPL) Takeover(force bool, peer types.Peer, reply func(types.Result) error) {
 	r.takeMu.Lock()
 	st := r.takeState
 	switch {
 	case r.takeH != nil && !peerGone(r.takeH):
 		r.takeMu.Unlock()
-		_ = reply(rejectTakeover(attach.CodeInProgress))
+		_ = reply(rejectTakeover(types.CodeInProgress))
 		return
 	case r.agent == nil || r.agent.NoSave():
 		r.takeMu.Unlock()
-		_ = reply(rejectTakeover(attach.CodeNoSave))
+		_ = reply(rejectTakeover(types.CodeNoSave))
 		return
 	case st.archived != "":
 		r.takeMu.Unlock()
-		_ = reply(rejectTakeover(attach.CodeReadOnly))
+		_ = reply(rejectTakeover(types.CodeReadOnly))
 		return
 	}
 	var stale *handover
@@ -208,7 +212,7 @@ func (r *REPL) Takeover(force bool, peer attach.Peer, reply func(attach.Result) 
 	h := &handover{
 		force:   force,
 		gone:    peer.Gone(),
-		deliver: make(chan attach.Result),
+		deliver: make(chan types.Result),
 		outcome: make(chan error, 1),
 		abort:   make(chan struct{}),
 	}
@@ -225,7 +229,7 @@ func (r *REPL) Takeover(force bool, peer attach.Peer, reply func(attach.Result) 
 		}
 	} else if !r.post(readline.EventTakeover) {
 		r.clearHandover(h)
-		_ = reply(rejectTakeover(attach.CodeBadRequest))
+		_ = reply(rejectTakeover(types.CodeBadRequest))
 		return
 	}
 	select {
@@ -260,7 +264,7 @@ func (r *REPL) cancelTurn() bool {
 	return true
 }
 
-func rejectTakeover(code string) attach.Result { return attach.Result{Code: code} }
+func rejectTakeover(code string) types.Result { return types.Result{Code: code} }
 
 // peerGone 报告挂起请求的对端是否已断开（只看已关闭的 gone，不阻塞）。
 func peerGone(h *handover) bool {
@@ -333,9 +337,9 @@ func (r *REPL) settleTakeover() bool {
 		ioFail = true
 	}
 	r.agent.FreezeSession()
-	var res attach.Result
+	var res types.Result
 	if ioFail {
-		res = rejectTakeover(attach.CodeIOError)
+		res = rejectTakeover(types.CodeIOError)
 	} else {
 		res = r.takeoverResult()
 	}
@@ -377,8 +381,8 @@ func (r *REPL) drainTakeover(*handover) {
 	d.DrainInjected(readline.EventTakeover)
 }
 
-func (r *REPL) takeoverResult() attach.Result {
-	res := attach.Result{OK: true}
+func (r *REPL) takeoverResult() types.Result {
+	res := types.Result{OK: true}
 	res.Session = r.agent.SessionID()
 	res.File = r.agent.SessionFile()
 	if dir, ok := r.agent.SessionDir(); ok {

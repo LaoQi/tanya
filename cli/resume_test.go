@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/LaoQi/battlelab/agent"
-	"github.com/LaoQi/tanya/attach"
 	"github.com/LaoQi/tanya/config"
 )
 
@@ -74,10 +73,10 @@ func TestPickLastSkipsArchivedEvenIfNewest(t *testing.T) {
 }
 
 func TestSessionHolders(t *testing.T) {
-	rows := []attach.Row{
-		{Entry: attach.Entry{PID: 1, Session: "A"}, Alive: true},
-		{Entry: attach.Entry{PID: 2, Session: "A"}, Alive: false}, // 陈旧
-		{Entry: attach.Entry{PID: 3, Session: "B"}, Alive: true},
+	rows := []Row{
+		{Entry: Entry{PID: 1, Session: "A"}, Alive: true},
+		{Entry: Entry{PID: 2, Session: "A"}, Alive: false}, // 陈旧
+		{Entry: Entry{PID: 3, Session: "B"}, Alive: true},
 	}
 	got := SessionHolders(rows, "A")
 	if len(got) != 1 || got[0].PID != 1 {
@@ -155,7 +154,7 @@ func TestResumeLastTakesOverHolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	ws, _ := os.Getwd()
-	h := serveAttachSession(t, ws, os.Getpid()+10000, sess, attach.Result{
+	h := serveAttachSession(t, ws, os.Getpid()+10000, sess, Result{
 		OK: true, File: path, Protocol: cfg.ApiProtocol, Session: sess, Workspace: ws,
 	})
 	res, id, err := ResumeSession(&capturePrinter{}, &cfg.Config, a, nil)
@@ -193,8 +192,8 @@ func TestResumeLastNoSaveHolderRefused(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, sess+".jsonl"), []byte(`{"role":"user","content":"x"}`+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	serveAttachSession(t, ws, os.Getpid()+10001, sess, attach.Result{OK: true, Protocol: cfg.ApiProtocol})
-	rows, err := attach.Snapshot(agent.RunDirFor(&cfg.Config, ws))
+	serveAttachSession(t, ws, os.Getpid()+10001, sess, Result{OK: true, Protocol: cfg.ApiProtocol})
+	rows, err := Snapshot(agent.RunDirFor(&cfg.Config, ws))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,8 +213,8 @@ func TestResumeLastManyHolders(t *testing.T) {
 		t.Fatal(err)
 	}
 	ws, _ := os.Getwd()
-	serveAttachSession(t, ws, os.Getpid()+10002, sess, attach.Result{OK: true, Protocol: cfg.ApiProtocol})
-	serveAttachSession(t, ws, os.Getpid()+10003, sess, attach.Result{OK: true, Protocol: cfg.ApiProtocol})
+	serveAttachSession(t, ws, os.Getpid()+10002, sess, Result{OK: true, Protocol: cfg.ApiProtocol})
+	serveAttachSession(t, ws, os.Getpid()+10003, sess, Result{OK: true, Protocol: cfg.ApiProtocol})
 	_, _, err := ResumeSession(&capturePrinter{}, &cfg.Config, a, nil)
 	if err == nil || !strings.Contains(err.Error(), "2 个实例") {
 		t.Fatalf("多持有者应报错列出: %v", err)

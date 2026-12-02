@@ -1,10 +1,12 @@
-package attach
+package cli
 
 import (
 	"errors"
 	"fmt"
 	"os"
 	"time"
+
+	"github.com/LaoQi/tanya/types"
 )
 
 // Client 是接管方的一次控制连接。
@@ -42,14 +44,14 @@ func Open(e Entry) (*Client, error) {
 	return &Client{entry: e, conn: cc}, nil
 }
 
-// Takeover 请求接管并阻塞等待结果：force 限时 ForceWaitTimeout（回合卡死不再无限等），
+// Takeover 请求接管并阻塞等待结果：force 限时 types.ForceWaitTimeout（回合卡死不再无限等），
 // 非 force 无超时（排队语义，取消方式仍是关闭连接）。
 func (c *Client) Takeover(force bool) (Result, error) {
 	if err := c.conn.send(message{Takeover: &Request{Force: force}}); err != nil {
 		return Result{}, fmt.Errorf(MsgPeerGone, err)
 	}
 	if force {
-		_ = c.conn.SetReadDeadline(time.Now().Add(ForceWaitTimeout))
+		_ = c.conn.SetReadDeadline(time.Now().Add(types.ForceWaitTimeout))
 	} else {
 		_ = c.conn.SetReadDeadline(time.Time{})
 	}

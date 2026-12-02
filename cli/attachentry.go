@@ -1,4 +1,4 @@
-package attach
+package cli
 
 import (
 	"encoding/json"
@@ -7,32 +7,17 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
+
+	"github.com/LaoQi/tanya/types"
 )
 
 const (
-	StateIdle     = "idle"
-	StateBusy     = "busy"
-	StateReadOnly = "readonly"
+	StateIdle     = types.StateIdle
+	StateBusy     = types.StateBusy
+	StateReadOnly = types.StateReadOnly
 )
 
-// Entry 是 run 目录里的一份运行实例快照：机器用 pid/sock，人看 title/tty/state。
-type Entry struct {
-	V           int       `json:"v"`
-	PID         int       `json:"pid"`
-	Sock        string    `json:"sock"`
-	TTY         string    `json:"tty,omitempty"`
-	Title       string    `json:"title,omitempty"`
-	State       string    `json:"state"`
-	TurnStarted time.Time `json:"turn_started,omitempty"`
-	Session     string    `json:"session,omitempty"`
-	Messages    int       `json:"messages,omitempty"`
-	Archived    string    `json:"archived,omitempty"`
-	Started     time.Time `json:"started"`
-	Updated     time.Time `json:"updated"`
-
-	Path string `json:"-"`
-}
+type Entry = types.Entry
 
 func EntryPath(dir string, pid int) string { return filepath.Join(dir, fmt.Sprintf("%d.json", pid)) }
 

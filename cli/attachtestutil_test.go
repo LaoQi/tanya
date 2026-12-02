@@ -1,4 +1,4 @@
-package attach_test
+package cli
 
 import (
 	"net"

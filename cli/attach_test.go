@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/LaoQi/battlelab/agent"
-	"github.com/LaoQi/tanya/attach"
 	"github.com/LaoQi/tanya/config"
 	"github.com/LaoQi/tanya/texts"
 )
@@ -20,13 +19,13 @@ func TestAttachRefused(t *testing.T) {
 		code string
 		want string
 	}{
-		{attach.CodeNoSave, "不落盘模式"},
-		{attach.CodeReadOnly, "归档只读"},
-		{attach.CodeInProgress, "已有接管请求"},
-		{attach.CodeNoSession, "没有可接管"},
-		{attach.CodeIOError, "写入会话失败"},
-		{attach.CodeVersion, "协议版本不匹配"},
-		{attach.CodeBadRequest, "不支持接管注入"},
+		{CodeNoSave, "不落盘模式"},
+		{CodeReadOnly, "归档只读"},
+		{CodeInProgress, "已有接管请求"},
+		{CodeNoSession, "没有可接管"},
+		{CodeIOError, "写入会话失败"},
+		{CodeVersion, "协议版本不匹配"},
+		{CodeBadRequest, "不支持接管注入"},
 	}
 	for _, c := range cases {
 		if got := attachRefused(c.code); !strings.Contains(got, c.want) {
@@ -62,8 +61,8 @@ func staleEntry(t *testing.T, ws string, pid int) {
 	cfg := config.Default()
 	cfg.SessionMode = "local"
 	dir := agent.RunDirFor(&cfg.Config, ws)
-	if err := attach.WriteEntry(dir, attach.Entry{
-		PID: pid, Sock: attach.SockPath(dir, pid), State: attach.StateIdle, Started: time.Now(),
+	if err := WriteEntry(dir, Entry{
+		PID: pid, Sock: SockPath(dir, pid), State: StateIdle, Started: time.Now(),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -95,25 +94,25 @@ func TestTakeOverLateBusyRefreshesProgress(t *testing.T) {
 	dir := t.TempDir()
 	release := make(chan struct{})
 	h := &busyLaterHandler{dir: dir, release: release}
-	srv, err := attach.Serve(dir, os.Getpid(), h)
+	srv, err := Serve(dir, os.Getpid(), h)
 	if err != nil {
 		t.Fatalf("Serve: %v", err)
 	}
 	t.Cleanup(func() { _ = srv.Close() })
 	h.sock = srv.SockPath()
-	if err := attach.WriteEntry(dir, attach.Entry{
-		PID: os.Getpid(), Sock: h.sock, State: attach.StateIdle, Started: time.Now(),
+	if err := WriteEntry(dir, Entry{
+		PID: os.Getpid(), Sock: h.sock, State: StateIdle, Started: time.Now(),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	target, err := attach.ReadEntry(attach.EntryPath(dir, os.Getpid()))
+	target, err := ReadEntry(EntryPath(dir, os.Getpid()))
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	p := &capturePrinter{}
 	done := make(chan struct{})
-	var res attach.Result
+	var res Result
 	go func() {
 		defer close(done)
 		res, _ = takeOver(target, false, p)
@@ -141,44 +140,44 @@ type busyLaterHandler struct {
 	release chan struct{}
 }
 
-func (h *busyLaterHandler) Takeover(force bool, peer attach.Peer, reply func(attach.Result) error) {
-	_ = attach.WriteEntry(h.dir, attach.Entry{
-		PID: os.Getpid(), Sock: h.sock, State: attach.StateBusy,
+func (h *busyLaterHandler) Takeover(force bool, peer Peer, reply func(Result) error) {
+	_ = WriteEntry(h.dir, Entry{
+		PID: os.Getpid(), Sock: h.sock, State: StateBusy,
 		TurnStarted: time.Now(), Started: time.Now(),
 	})
 	<-h.release
-	_ = reply(attach.Result{OK: true, File: "x"})
+	_ = reply(Result{OK: true, File: "x"})
 }
 
 type replyHandler struct {
-	res attach.Result
+	res Result
 	n   int32
 }
 
-func (h *replyHandler) Takeover(force bool, peer attach.Peer, reply func(attach.Result) error) {
+func (h *replyHandler) Takeover(force bool, peer Peer, reply func(Result) error) {
 	atomic.AddInt32(&h.n, 1)
 	_ = reply(h.res)
 }
 
 // serveAttach 在 ws 的 run 目录里以 pid 起一个立即应答 res 的活实例（不带会话归属）。
-func serveAttach(t *testing.T, ws string, pid int, res attach.Result) *replyHandler {
+func serveAttach(t *testing.T, ws string, pid int, res Result) *replyHandler {
 	return serveAttachSession(t, ws, pid, "", res)
 }
 
 // serveAttachSession 同上，但注册项带上会话 id（--resume 需要按会话找到持有者）。
-func serveAttachSession(t *testing.T, ws string, pid int, session string, res attach.Result) *replyHandler {
+func serveAttachSession(t *testing.T, ws string, pid int, session string, res Result) *replyHandler {
 	t.Helper()
 	cfg := config.Default()
 	cfg.SessionMode = "local"
 	dir := agent.RunDirFor(&cfg.Config, ws)
 	h := &replyHandler{res: res}
-	srv, err := attach.Serve(dir, pid, h)
+	srv, err := Serve(dir, pid, h)
 	if err != nil {
 		t.Fatalf("Serve(%d): %v", pid, err)
 	}
 	t.Cleanup(func() { _ = srv.Close() })
-	if err := attach.WriteEntry(dir, attach.Entry{
-		PID: pid, Sock: srv.SockPath(), State: attach.StateIdle, Started: time.Now(), Session: session,
+	if err := WriteEntry(dir, Entry{
+		PID: pid, Sock: srv.SockPath(), State: StateIdle, Started: time.Now(), Session: session,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +214,7 @@ func TestRunAttachSelection(t *testing.T) {
 	t.Run("list 标记陈旧且不接管", func(t *testing.T) {
 		cfg := inWs(t)
 		ws, _ := os.Getwd()
-		h := serveAttach(t, ws, 41001, attach.Result{OK: true, File: "f", Protocol: cfg.ApiProtocol})
+		h := serveAttach(t, ws, 41001, Result{OK: true, File: "f", Protocol: cfg.ApiProtocol})
 		staleEntry(t, ws, 41002)
 		p := &capturePrinter{}
 		_, listed, err := RunAttach(p, &cfg.Config, AttachArgs{List: true}, nil)
@@ -233,8 +232,8 @@ func TestRunAttachSelection(t *testing.T) {
 	t.Run("多实例不自动选择", func(t *testing.T) {
 		cfg := inWs(t)
 		ws, _ := os.Getwd()
-		serveAttach(t, ws, 41011, attach.Result{OK: true, File: "f1", Protocol: cfg.ApiProtocol})
-		serveAttach(t, ws, 41012, attach.Result{OK: true, File: "f2", Protocol: cfg.ApiProtocol})
+		serveAttach(t, ws, 41011, Result{OK: true, File: "f1", Protocol: cfg.ApiProtocol})
+		serveAttach(t, ws, 41012, Result{OK: true, File: "f2", Protocol: cfg.ApiProtocol})
 		p := &capturePrinter{}
 		_, _, err := RunAttach(p, &cfg.Config, AttachArgs{}, nil)
 		if err == nil || !strings.Contains(err.Error(), fmt.Sprintf(texts.MsgAttachManyFmt, 2)) {
@@ -248,8 +247,8 @@ func TestRunAttachSelection(t *testing.T) {
 	t.Run("pid 精确命中", func(t *testing.T) {
 		cfg := inWs(t)
 		ws, _ := os.Getwd()
-		serveAttach(t, ws, 41021, attach.Result{OK: true, File: "f1", Protocol: cfg.ApiProtocol})
-		h := serveAttach(t, ws, 41022, attach.Result{OK: true, File: "f2", Protocol: cfg.ApiProtocol})
+		serveAttach(t, ws, 41021, Result{OK: true, File: "f1", Protocol: cfg.ApiProtocol})
+		h := serveAttach(t, ws, 41022, Result{OK: true, File: "f2", Protocol: cfg.ApiProtocol})
 		res, listed, err := RunAttach(&capturePrinter{}, &cfg.Config, AttachArgs{PID: 41022}, nil)
 		if err != nil || listed {
 			t.Fatalf("pid 接管应成功: %v %v", listed, err)
@@ -286,7 +285,7 @@ func TestRunAttachSelection(t *testing.T) {
 	t.Run("协议不一致拒绝", func(t *testing.T) {
 		cfg := inWs(t)
 		ws, _ := os.Getwd()
-		serveAttach(t, ws, 41051, attach.Result{OK: true, File: "f", Protocol: "chat"})
+		serveAttach(t, ws, 41051, Result{OK: true, File: "f", Protocol: "chat"})
 		if cfg.ApiProtocol == "chat" {
 			t.Skip("默认协议即 chat，无法构造差异")
 		}
@@ -299,7 +298,7 @@ func TestRunAttachSelection(t *testing.T) {
 	t.Run("无会话文件拒绝", func(t *testing.T) {
 		cfg := inWs(t)
 		ws, _ := os.Getwd()
-		serveAttach(t, ws, 41061, attach.Result{OK: true, Protocol: cfg.ApiProtocol})
+		serveAttach(t, ws, 41061, Result{OK: true, Protocol: cfg.ApiProtocol})
 		_, _, err := RunAttach(&capturePrinter{}, &cfg.Config, AttachArgs{PID: 41061}, nil)
 		if err == nil || err.Error() != texts.MsgAttachNoSessionFmt {
 			t.Fatalf("应报无会话: %v", err)
@@ -315,9 +314,9 @@ func TestRunAttachPrune(t *testing.T) {
 	ws, _ := os.Getwd()
 	dir := agent.RunDirFor(&cfg.Config, ws)
 
-	h := serveAttach(t, ws, 42001, attach.Result{OK: true, File: "f", Protocol: cfg.ApiProtocol})
+	h := serveAttach(t, ws, 42001, Result{OK: true, File: "f", Protocol: cfg.ApiProtocol})
 	staleEntry(t, ws, 42002)
-	tmp := attach.EntryPath(dir, 42003) + ".tmp"
+	tmp := EntryPath(dir, 42003) + ".tmp"
 	if err := os.WriteFile(tmp, []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -340,13 +339,13 @@ func TestRunAttachPrune(t *testing.T) {
 	if n := atomic.LoadInt32(&h.n); n != 0 {
 		t.Fatalf("prune 不得触发接管: %d", n)
 	}
-	if _, err := os.Stat(attach.EntryPath(dir, 42002)); !os.IsNotExist(err) {
+	if _, err := os.Stat(EntryPath(dir, 42002)); !os.IsNotExist(err) {
 		t.Fatal("陈旧项应被删除")
 	}
 	if _, err := os.Stat(tmp); !os.IsNotExist(err) {
 		t.Fatal("tmp 残渣应被删除")
 	}
-	if _, err := os.Stat(attach.EntryPath(dir, 42001)); err != nil {
+	if _, err := os.Stat(EntryPath(dir, 42001)); err != nil {
 		t.Fatal("存活实例不得被删除")
 	}
 }
@@ -357,12 +356,12 @@ func TestAttachOpsListAndPruneShareText(t *testing.T) {
 	cfg.SessionMode = "local"
 	t.Chdir(t.TempDir())
 	ws, _ := os.Getwd()
-	serveAttach(t, ws, 42101, attach.Result{OK: true, File: "f", Protocol: cfg.ApiProtocol})
+	serveAttach(t, ws, 42101, Result{OK: true, File: "f", Protocol: cfg.ApiProtocol})
 	staleEntry(t, ws, 42102)
 	dir := agent.RunDirFor(&cfg.Config, ws)
 
 	ops := NewAttachOps(func() (string, bool) { return dir, true }, nil)
-	rows, err := attach.Snapshot(dir)
+	rows, err := Snapshot(dir)
 	if err != nil {
 		t.Fatal(err)
 	}

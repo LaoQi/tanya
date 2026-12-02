@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/LaoQi/battlelab/agent"
+	"github.com/LaoQi/tanya/cli"
 	"github.com/LaoQi/tanya/readline"
 	"github.com/LaoQi/tanya/render/present"
 	"github.com/LaoQi/tanya/views/shell"
@@ -284,7 +285,7 @@ func newTestREPLAgentProf(t *testing.T, a *agent.Agent, dev readline.Console, pr
 	t.Helper()
 	out, errb := &syncBuf{}, &syncBuf{}
 	st := NewStreams(out, errb, modeRich)
-	r, err := NewREPL(a, "› ", WithStreams(st), WithProfile(prof), WithToolViews(testViews()), WithConsole(dev))
+	r, err := NewREPL(a, "› ", WithStreams(st), WithProfile(prof), WithToolViews(testViews()), WithConsole(dev), WithAttachHost(cli.NewAttachHost))
 	if err != nil {
 		t.Fatal(err)
 	}

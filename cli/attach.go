@@ -10,19 +10,18 @@ import (
 	"github.com/LaoQi/battlelab/agent"
 	"github.com/LaoQi/battlelab/ctty"
 
-	"github.com/LaoQi/tanya/attach"
 	"github.com/LaoQi/tanya/render/term"
 	"github.com/LaoQi/tanya/texts"
 )
 
-func RunAttach(out Out, cfg *agent.Config, args AttachArgs, warn func(source, msg string)) (*attach.Result, bool, error) {
+func RunAttach(out Out, cfg *agent.Config, args AttachArgs, warn func(source, msg string)) (*Result, bool, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return nil, false, err
 	}
 	dir := agent.RunDirFor(cfg, cwd)
 	if args.Prune {
-		rep, err := attach.Prune(dir)
+		rep, err := Prune(dir)
 		if err != nil {
 			return nil, false, err
 		}
@@ -30,11 +29,11 @@ func RunAttach(out Out, cfg *agent.Config, args AttachArgs, warn func(source, ms
 		printAttachPrune(out, rep)
 		return nil, true, nil
 	}
-	rows, err := attach.Snapshot(dir)
+	rows, err := Snapshot(dir)
 	if err != nil {
 		return nil, false, err
 	}
-	alive := make([]attach.Entry, 0, len(rows))
+	alive := make([]Entry, 0, len(rows))
 	for _, r := range rows {
 		if r.Alive {
 			alive = append(alive, r.Entry)
@@ -44,7 +43,7 @@ func RunAttach(out Out, cfg *agent.Config, args AttachArgs, warn func(source, ms
 		printAttachList(out, dir, rows)
 		return nil, true, nil
 	}
-	var target attach.Entry
+	var target Entry
 	switch {
 	case args.PID > 0:
 		found := false
@@ -90,15 +89,15 @@ func RunAttach(out Out, cfg *agent.Config, args AttachArgs, warn func(source, ms
 var attachWaitRefresh = 5 * time.Second
 
 // takeOver 发起接管并等待结果：目标忙碌时按本地注册项刷新进度，^C 取消等待（关闭连接）。
-func takeOver(target attach.Entry, force bool, out Out) (attach.Result, error) {
-	c, err := attach.Open(target)
+func takeOver(target Entry, force bool, out Out) (Result, error) {
+	c, err := Open(target)
 	if err != nil {
-		return attach.Result{}, err
+		return Result{}, err
 	}
 	defer c.Close()
 	ctty.WatchSignals()
 	done := make(chan struct{})
-	var res attach.Result
+	var res Result
 	var terr error
 	go func() {
 		defer close(done)
@@ -106,7 +105,7 @@ func takeOver(target attach.Entry, force bool, out Out) (attach.Result, error) {
 	}()
 	var tick <-chan time.Time
 	if !force {
-		if target.State == attach.StateBusy {
+		if target.State == StateBusy {
 			out.Print(texts.MsgAttachWaiting)
 		}
 		t := time.NewTicker(attachWaitRefresh)
@@ -119,7 +118,7 @@ func takeOver(target attach.Entry, force bool, out Out) (attach.Result, error) {
 			return res, terr
 		case <-tick:
 			e, err := c.State()
-			if err != nil || e.State != attach.StateBusy || e.TurnStarted.IsZero() {
+			if err != nil || e.State != StateBusy || e.TurnStarted.IsZero() {
 				continue
 			}
 			out.Print(fmt.Sprintf(texts.MsgAttachWaitingFmt, shortDur(time.Since(e.TurnStarted))))
@@ -127,26 +126,26 @@ func takeOver(target attach.Entry, force bool, out Out) (attach.Result, error) {
 			out.Print(texts.MsgAttachCanceled)
 			c.Close()
 			<-done
-			return attach.Result{}, errors.New(texts.MsgAttachCanceled)
+			return Result{}, errors.New(texts.MsgAttachCanceled)
 		}
 	}
 }
 
 func attachRefused(code string) string {
 	switch code {
-	case attach.CodeNoSave:
+	case CodeNoSave:
 		return "对方处于不落盘模式"
-	case attach.CodeReadOnly:
+	case CodeReadOnly:
 		return "对方是归档只读会话，请在其上 /fork"
-	case attach.CodeInProgress:
+	case CodeInProgress:
 		return "对方已有接管请求在处理"
-	case attach.CodeNoSession:
+	case CodeNoSession:
 		return "对方没有可接管的会话"
-	case attach.CodeIOError:
+	case CodeIOError:
 		return "对方写入会话失败，接管未成立"
-	case attach.CodeVersion:
+	case CodeVersion:
 		return "协议版本不匹配"
-	case attach.CodeBadRequest:
+	case CodeBadRequest:
 		return "对方输入设备不支持接管注入"
 	}
 	return code
@@ -176,7 +175,7 @@ func (o AttachOps) List() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	rows, err := attach.Snapshot(dir)
+	rows, err := Snapshot(dir)
 	if err != nil {
 		return "", err
 	}
@@ -188,7 +187,7 @@ func (o AttachOps) Prune() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	rep, err := attach.Prune(dir)
+	rep, err := Prune(dir)
 	if err != nil {
 		return "", err
 	}
@@ -196,12 +195,12 @@ func (o AttachOps) Prune() (string, error) {
 	return attachPruneText(rep), nil
 }
 
-func printAttachList(out Out, dir string, rows []attach.Row) {
+func printAttachList(out Out, dir string, rows []Row) {
 	out.Print(attachListText(dir, rows))
 }
 
 // attachListText 渲染运行实例列表（CLI --list 与 agent_custom get attach 共用同一份文本）。
-func attachListText(dir string, rows []attach.Row) string {
+func attachListText(dir string, rows []Row) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, texts.MsgAttachListHead, dir)
 	if len(rows) == 0 {
@@ -215,23 +214,23 @@ func attachListText(dir string, rows []attach.Row) string {
 	return b.String()
 }
 
-func attachStateLabel(r attach.Row) string {
+func attachStateLabel(r Row) string {
 	if !r.Alive {
 		return texts.MsgAttachListStale
 	}
 	switch r.Entry.State {
-	case attach.StateBusy:
+	case StateBusy:
 		if !r.Entry.TurnStarted.IsZero() {
 			return "执行中 " + shortDur(time.Since(r.Entry.TurnStarted))
 		}
 		return "执行中"
-	case attach.StateReadOnly:
+	case StateReadOnly:
 		return "归档只读"
 	}
 	return "空闲"
 }
 
-func attachTitle(e attach.Entry) string {
+func attachTitle(e Entry) string {
 	if e.Title == "" {
 		return e.Session
 	}
@@ -243,19 +242,19 @@ func attachTitle(e attach.Entry) string {
 
 // logPrune 把清理结果记进诊断日志：屏幕报告只在本进程可见，
 // 事后要回答「谁在什么时候清了实例」靠这条记录。
-func logPrune(warn func(source, msg string), rep attach.PruneReport) {
+func logPrune(warn func(source, msg string), rep PruneReport) {
 	if warn == nil || len(rep.Removed) == 0 {
 		return
 	}
 	warn("attach", fmt.Sprintf("清理陈旧实例 %d 条: %s", len(rep.Removed), rep.Dir))
 }
 
-func printAttachPrune(out Out, rep attach.PruneReport) {
+func printAttachPrune(out Out, rep PruneReport) {
 	out.Print(attachPruneText(rep))
 }
 
 // attachPruneText 渲染清理报告（CLI --prune 与 agent_custom prune attach 共用）。
-func attachPruneText(rep attach.PruneReport) string {
+func attachPruneText(rep PruneReport) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, texts.MsgAttachPruneHead, rep.Dir)
 	if len(rep.Removed) == 0 && len(rep.Kept) == 0 {
@@ -277,13 +276,13 @@ func attachPruneText(rep attach.PruneReport) string {
 
 func attachKindLabel(kind string) string {
 	switch kind {
-	case attach.KindEntry:
+	case KindEntry:
 		return "陈旧注册"
-	case attach.KindSock:
+	case KindSock:
 		return "孤儿 socket"
-	case attach.KindCorrupt:
+	case KindCorrupt:
 		return "损坏注册项"
-	case attach.KindTmp:
+	case KindTmp:
 		return "临时残渣"
 	}
 	return kind
@@ -291,19 +290,19 @@ func attachKindLabel(kind string) string {
 
 func attachKeptLabel(kind string) string {
 	switch kind {
-	case attach.KindEntry:
+	case KindEntry:
 		return "运行实例"
-	case attach.KindSock:
+	case KindSock:
 		return "socket 有响应"
-	case attach.KindCorrupt:
+	case KindCorrupt:
 		return "损坏项有响应"
 	}
 	return kind
 }
 
-func attachItemDesc(it attach.PrunedItem) string {
+func attachItemDesc(it PrunedItem) string {
 	parts := make([]string, 0, 2)
-	if s := attachTitle(attach.Entry{Title: it.Title, Session: it.Session}); s != "" {
+	if s := attachTitle(Entry{Title: it.Title, Session: it.Session}); s != "" {
 		parts = append(parts, s)
 	}
 	if it.Sock != "" {

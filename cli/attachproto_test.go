@@ -1,4 +1,4 @@
-package attach_test
+package cli
 
 import (
 	"errors"
@@ -12,20 +12,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LaoQi/tanya/attach"
+	"github.com/LaoQi/tanya/types"
 )
 
 type fakeHandler struct {
 	mu      sync.Mutex
 	force   bool
-	reply   attach.Result
+	reply   Result
 	block   chan struct{}
 	entered chan struct{}
 	once    sync.Once
 	sawGone bool
 }
 
-func (h *fakeHandler) Takeover(force bool, peer attach.Peer, reply func(attach.Result) error) {
+func (h *fakeHandler) Takeover(force bool, peer Peer, reply func(Result) error) {
 	h.once.Do(func() {
 		if h.entered != nil {
 			close(h.entered)
@@ -54,19 +54,19 @@ func (h *fakeHandler) state() (bool, bool) {
 	return h.force, h.sawGone
 }
 
-func serve(t *testing.T, h attach.Handler) (string, attach.Entry) {
+func serve(t *testing.T, h Handler) (string, Entry) {
 	t.Helper()
 	dir := t.TempDir()
-	srv, err := attach.Serve(dir, os.Getpid(), h)
+	srv, err := Serve(dir, os.Getpid(), h)
 	if err != nil {
 		t.Fatalf("Serve: %v", err)
 	}
 	t.Cleanup(func() { srv.Close() })
-	e := attach.Entry{PID: os.Getpid(), Sock: srv.SockPath(), State: attach.StateIdle, Title: "标题", TTY: "pts/3", Started: time.Now(), Updated: time.Now()}
-	if err := attach.WriteEntry(dir, e); err != nil {
+	e := Entry{PID: os.Getpid(), Sock: srv.SockPath(), State: StateIdle, Title: "标题", TTY: "pts/3", Started: time.Now(), Updated: time.Now()}
+	if err := WriteEntry(dir, e); err != nil {
 		t.Fatalf("WriteEntry: %v", err)
 	}
-	got, err := attach.List(dir)
+	got, err := List(dir)
 	if err != nil || len(got) != 1 {
 		t.Fatalf("List: %v %d", err, len(got))
 	}
@@ -74,18 +74,18 @@ func serve(t *testing.T, h attach.Handler) (string, attach.Entry) {
 }
 
 func TestHandshakeAndTakeover(t *testing.T) {
-	h := &fakeHandler{reply: attach.Result{OK: true, Session: "20261012-190122", File: "/tmp/x.jsonl", Messages: 7}}
+	h := &fakeHandler{reply: Result{OK: true, Session: "20261012-190122", File: "/tmp/x.jsonl", Messages: 7}}
 	dir, e := serve(t, h)
-	if e.Title != "标题" || e.TTY != "pts/3" || e.State != attach.StateIdle {
+	if e.Title != "标题" || e.TTY != "pts/3" || e.State != StateIdle {
 		t.Fatalf("entry 字段丢失: %+v", e)
 	}
 	if e.Path != filepath.Join(dir, filepath.Base(e.Path)) {
 		t.Fatalf("Entry.Path 未指向注册项: %q", e.Path)
 	}
-	if !attach.Alive(e) {
+	if !Alive(e) {
 		t.Fatal("Alive 应为真")
 	}
-	c, err := attach.Open(e)
+	c, err := Open(e)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -103,9 +103,9 @@ func TestHandshakeAndTakeover(t *testing.T) {
 }
 
 func TestVersionMismatch(t *testing.T) {
-	h := &fakeHandler{reply: attach.Result{OK: true}}
+	h := &fakeHandler{reply: Result{OK: true}}
 	_, e := serve(t, h)
-	raw, err := attach.Dial(e.Sock)
+	raw, err := Dial(e.Sock)
 	if err != nil {
 		t.Fatalf("Dial: %v", err)
 	}
@@ -121,9 +121,9 @@ func TestVersionMismatch(t *testing.T) {
 }
 
 func TestBadMagicCloses(t *testing.T) {
-	h := &fakeHandler{reply: attach.Result{OK: true}}
+	h := &fakeHandler{reply: Result{OK: true}}
 	_, e := serve(t, h)
-	raw, err := attach.Dial(e.Sock)
+	raw, err := Dial(e.Sock)
 	if err != nil {
 		t.Fatalf("Dial: %v", err)
 	}
@@ -137,9 +137,9 @@ func TestBadMagicCloses(t *testing.T) {
 func TestPeerGoneCancels(t *testing.T) {
 	block := make(chan struct{})
 	defer close(block)
-	h := &fakeHandler{reply: attach.Result{OK: true}, block: block, entered: make(chan struct{})}
+	h := &fakeHandler{reply: Result{OK: true}, block: block, entered: make(chan struct{})}
 	_, e := serve(t, h)
-	c, err := attach.Open(e)
+	c, err := Open(e)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -160,32 +160,32 @@ func TestPeerGoneCancels(t *testing.T) {
 
 func TestStaleEntryNotAlive(t *testing.T) {
 	dir := t.TempDir()
-	e := attach.Entry{PID: 424242, Sock: filepath.Join(dir, "424242.sock"), State: attach.StateIdle}
-	if err := attach.WriteEntry(dir, e); err != nil {
+	e := Entry{PID: 424242, Sock: filepath.Join(dir, "424242.sock"), State: StateIdle}
+	if err := WriteEntry(dir, e); err != nil {
 		t.Fatalf("WriteEntry: %v", err)
 	}
-	got, err := attach.List(dir)
+	got, err := List(dir)
 	if err != nil || len(got) != 1 {
 		t.Fatalf("List: %v %d", err, len(got))
 	}
-	if attach.Alive(got[0]) {
+	if Alive(got[0]) {
 		t.Fatal("无 listener 的项应判为陈旧")
 	}
-	if err := attach.RemoveEntry(dir, 424242); err != nil {
+	if err := RemoveEntry(dir, 424242); err != nil {
 		t.Fatalf("RemoveEntry: %v", err)
 	}
-	if got, _ = attach.List(dir); len(got) != 0 {
+	if got, _ = List(dir); len(got) != 0 {
 		t.Fatalf("删除后应为空: %d", len(got))
 	}
 }
 
 func TestListenRemovesStaleSocket(t *testing.T) {
 	dir := t.TempDir()
-	path := attach.SockPath(dir, os.Getpid())
+	path := SockPath(dir, os.Getpid())
 	if err := os.WriteFile(path, []byte("stale"), 0o600); err != nil {
 		t.Fatalf("预置残留: %v", err)
 	}
-	srv, err := attach.Serve(dir, os.Getpid(), &fakeHandler{reply: attach.Result{OK: true}})
+	srv, err := Serve(dir, os.Getpid(), &fakeHandler{reply: Result{OK: true}})
 	if err != nil {
 		t.Fatalf("Serve 应覆盖残留: %v", err)
 	}
@@ -199,26 +199,26 @@ func TestListenRemovesStaleSocket(t *testing.T) {
 }
 
 func TestCloseRemovesEntry(t *testing.T) {
-	dir, _ := serve(t, &fakeHandler{reply: attach.Result{OK: true}})
-	got, _ := attach.List(dir)
+	dir, _ := serve(t, &fakeHandler{reply: Result{OK: true}})
+	got, _ := List(dir)
 	if len(got) != 1 {
 		t.Fatalf("List: %d", len(got))
 	}
-	srv, err := attach.Serve(dir, got[0].PID, &fakeHandler{reply: attach.Result{OK: true}})
+	srv, err := Serve(dir, got[0].PID, &fakeHandler{reply: Result{OK: true}})
 	if err != nil {
 		t.Fatalf("Serve: %v", err)
 	}
 	if err := srv.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
-	if got, _ := attach.List(dir); len(got) != 0 {
+	if got, _ := List(dir); len(got) != 0 {
 		t.Fatalf("Close 后注册项应删除: %d", len(got))
 	}
 }
 
 func TestNonTakeoverFrameCloses(t *testing.T) {
-	_, e := serve(t, &fakeHandler{reply: attach.Result{OK: true}})
-	raw, err := attach.Dial(e.Sock)
+	_, e := serve(t, &fakeHandler{reply: Result{OK: true}})
+	raw, err := Dial(e.Sock)
 	if err != nil {
 		t.Fatalf("Dial: %v", err)
 	}
@@ -234,7 +234,7 @@ func TestNonTakeoverFrameCloses(t *testing.T) {
 // badHelloServer 起一个回送指定 hello 帧的假服务端，返回 socket 路径。
 func badHelloServer(t *testing.T, frame string) string {
 	t.Helper()
-	sock := attach.SockPath(t.TempDir(), os.Getpid())
+	sock := SockPath(t.TempDir(), os.Getpid())
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatalf("listen: %v", err)
@@ -263,13 +263,13 @@ func TestOpenRejectsBadPeerHello(t *testing.T) {
 		frame string
 		want  string
 	}{
-		{"坏魔数", `{"hello":{"magic":"nope","v":1}}`, attach.MsgBadMagic},
-		{"坏版本", `{"hello":{"magic":"tanya-attach","v":99}}`, fmt.Sprintf(attach.MsgBadVersion, attach.Version, 99)},
+		{"坏魔数", `{"hello":{"magic":"nope","v":1}}`, MsgBadMagic},
+		{"坏版本", `{"hello":{"magic":"tanya-attach","v":99}}`, fmt.Sprintf(MsgBadVersion, Version, 99)},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			sock := badHelloServer(t, c.frame)
-			conn, err := attach.Open(attach.Entry{Sock: sock})
+			conn, err := Open(Entry{Sock: sock})
 			if err == nil {
 				conn.Close()
 				t.Fatalf("坏回包应报错: %s", c.frame)
@@ -283,14 +283,14 @@ func TestOpenRejectsBadPeerHello(t *testing.T) {
 
 func TestListenLongPathFallsBackToTmp(t *testing.T) {
 	deep := t.TempDir()
-	for len(attach.SockPath(deep, os.Getpid())) <= 100 {
+	for len(SockPath(deep, os.Getpid())) <= 100 {
 		deep = filepath.Join(deep, "a-very-long-run-directory")
 	}
 	if err := os.MkdirAll(deep, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	_ = os.RemoveAll(filepath.Join(os.TempDir(), fmt.Sprintf("tanya-run-%d", os.Getpid())))
-	srv, err := attach.Serve(deep, os.Getpid(), &fakeHandler{reply: attach.Result{OK: true}})
+	srv, err := Serve(deep, os.Getpid(), &fakeHandler{reply: Result{OK: true}})
 	if err != nil {
 		t.Fatalf("长路径应退临时目录: %v", err)
 	}
@@ -303,7 +303,7 @@ func TestListenLongPathFallsBackToTmp(t *testing.T) {
 	} else if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Fatalf("socket 权限应为 0600: %v", fi)
 	}
-	c, err := attach.Open(attach.Entry{Sock: sock})
+	c, err := Open(Entry{Sock: sock})
 	if err != nil {
 		t.Fatalf("退路径的 socket 应可用: %v", err)
 	}
@@ -321,22 +321,22 @@ func TestListenLongPathFallsBackToTmp(t *testing.T) {
 }
 
 func TestClientStateRereadsEntry(t *testing.T) {
-	dir, e := serve(t, &fakeHandler{reply: attach.Result{OK: true}})
-	c, err := attach.Open(e)
+	dir, e := serve(t, &fakeHandler{reply: Result{OK: true}})
+	c, err := Open(e)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
 	defer c.Close()
-	e.State = attach.StateBusy
+	e.State = StateBusy
 	e.TurnStarted = time.Now()
-	if err := attach.WriteEntry(dir, e); err != nil {
+	if err := WriteEntry(dir, e); err != nil {
 		t.Fatal(err)
 	}
 	got, err := c.State()
-	if err != nil || got.State != attach.StateBusy {
+	if err != nil || got.State != StateBusy {
 		t.Fatalf("State 应重读到 busy: %+v %v", got, err)
 	}
-	bare, err := attach.Open(attach.Entry{Sock: e.Sock})
+	bare, err := Open(Entry{Sock: e.Sock})
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -347,14 +347,14 @@ func TestClientStateRereadsEntry(t *testing.T) {
 }
 
 func TestForceTakeoverTimeout(t *testing.T) {
-	old := attach.ForceWaitTimeout
-	attach.ForceWaitTimeout = 150 * time.Millisecond
-	t.Cleanup(func() { attach.ForceWaitTimeout = old })
+	old := types.ForceWaitTimeout
+	types.ForceWaitTimeout = 150 * time.Millisecond
+	t.Cleanup(func() { types.ForceWaitTimeout = old })
 
 	block := make(chan struct{})
 	h := &fakeHandler{block: block}
 	_, e := serve(t, h)
-	c, err := attach.Open(e)
+	c, err := Open(e)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -371,19 +371,19 @@ func TestForceTakeoverTimeout(t *testing.T) {
 }
 
 func TestNonForceTakeoverNoDeadline(t *testing.T) {
-	old := attach.ForceWaitTimeout
-	attach.ForceWaitTimeout = 100 * time.Millisecond
-	t.Cleanup(func() { attach.ForceWaitTimeout = old })
+	old := types.ForceWaitTimeout
+	types.ForceWaitTimeout = 100 * time.Millisecond
+	t.Cleanup(func() { types.ForceWaitTimeout = old })
 
 	block := make(chan struct{})
-	h := &fakeHandler{block: block, reply: attach.Result{OK: true}}
+	h := &fakeHandler{block: block, reply: Result{OK: true}}
 	_, e := serve(t, h)
-	c, err := attach.Open(e)
+	c, err := Open(e)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
 	defer c.Close()
-	res := make(chan attach.Result, 1)
+	res := make(chan Result, 1)
 	go func() {
 		r, err := c.Takeover(false)
 		if err != nil {

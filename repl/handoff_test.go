@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/LaoQi/battlelab/agent"
-	"github.com/LaoQi/tanya/attach"
+	"github.com/LaoQi/tanya/cli"
 	"github.com/LaoQi/tanya/render/term"
 	"github.com/LaoQi/tanya/texts"
 )
@@ -582,7 +582,7 @@ func TestNextSessionSwitchesWorkspaceRebindsAttach(t *testing.T) {
 	if r.attachSrv == nil {
 		t.Skip("本平台不支持本地控制服务")
 	}
-	oldDir := r.attachDir
+	oldDir, _ := a.RunDir()
 	r.ask("干活")
 
 	if a.Workspace() != dirB {
@@ -591,13 +591,13 @@ func TestNextSessionSwitchesWorkspaceRebindsAttach(t *testing.T) {
 	if n.Load() != 3 {
 		t.Errorf("续跑轮应在切换后执行：请求数应为 3，实为 %d", n.Load())
 	}
-	if r.attachDir == oldDir {
-		t.Errorf("注册目录应随工作区重绑: %q", r.attachDir)
+	if newDir, _ := a.RunDir(); newDir == oldDir {
+		t.Errorf("注册目录应随工作区重绑: %q", newDir)
 	}
 	if e := entryOf(t, a); e.Session != a.SessionID() {
 		t.Errorf("新工作区注册项应指向新会话: %+v（当前 %q）", e, a.SessionID())
 	}
-	if list, err := attach.List(oldDir); err != nil || len(list) != 0 {
+	if list, err := cli.List(oldDir); err != nil || len(list) != 0 {
 		t.Errorf("旧工作区注册项应清除: %v %d", err, len(list))
 	}
 }

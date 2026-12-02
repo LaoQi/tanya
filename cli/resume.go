@@ -7,7 +7,6 @@ import (
 	"sort"
 
 	"github.com/LaoQi/battlelab/agent"
-	"github.com/LaoQi/tanya/attach"
 	"github.com/LaoQi/tanya/texts"
 )
 
@@ -34,11 +33,11 @@ func PickLast(list []agent.SessionInfo) (agent.SessionInfo, bool) {
 }
 
 // SessionHolders 返回持有指定会话的活体实例（陈旧注册项不算）。
-func SessionHolders(rows []attach.Row, id string) []attach.Entry {
+func SessionHolders(rows []Row, id string) []Entry {
 	if id == "" {
 		return nil
 	}
-	var out []attach.Entry
+	var out []Entry
 	for _, r := range rows {
 		if !r.Alive || r.Entry.Session != id {
 			continue
@@ -60,7 +59,7 @@ func ValidateResumeFlag(cmd Cmd, resume bool) error {
 
 // ResumeSession 实现 --resume：先定会话（mtime 最新的活动会话），再查它是否被别的实例持有。
 // 无候选返回空 id（开新会话）；被持有则走 attach 路径接管，返回接管结果。
-func ResumeSession(out Out, cfg *agent.Config, a *agent.Agent, warn func(source, msg string)) (*attach.Result, string, error) {
+func ResumeSession(out Out, cfg *agent.Config, a *agent.Agent, warn func(source, msg string)) (*Result, string, error) {
 	list, err := a.ListSessions()
 	if err != nil {
 		return nil, "", err
@@ -73,7 +72,7 @@ func ResumeSession(out Out, cfg *agent.Config, a *agent.Agent, warn func(source,
 	if err != nil {
 		return nil, "", err
 	}
-	rows, err := attach.Snapshot(agent.RunDirFor(cfg, cwd))
+	rows, err := Snapshot(agent.RunDirFor(cfg, cwd))
 	if err != nil {
 		return nil, "", err
 	}
@@ -95,7 +94,7 @@ func ResumeSession(out Out, cfg *agent.Config, a *agent.Agent, warn func(source,
 	if err != nil {
 		// 竞态：快照时还活着、到接管时已退出。此时没有并发写者，与「无人持有」同态，
 		// 回落直接载入而不是让用户重跑一次命令。
-		if !attach.Alive(holders[0]) {
+		if !Alive(holders[0]) {
 			if lerr := a.LoadSession(target.ID); lerr != nil {
 				return nil, "", lerr
 			}

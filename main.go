@@ -20,7 +20,6 @@ import (
 	"github.com/LaoQi/battlelab/tools/shell"
 	"github.com/LaoQi/battlelab/vbash"
 
-	"github.com/LaoQi/tanya/attach"
 	"github.com/LaoQi/tanya/cli"
 	"github.com/LaoQi/tanya/config"
 	"github.com/LaoQi/tanya/diag"
@@ -30,6 +29,7 @@ import (
 	"github.com/LaoQi/tanya/render/term"
 	"github.com/LaoQi/tanya/repl"
 	"github.com/LaoQi/tanya/texts"
+	"github.com/LaoQi/tanya/types"
 	"github.com/LaoQi/tanya/views/shell"
 )
 
@@ -166,7 +166,7 @@ func main() {
 		cfg.SessionMode = *f.SessionMode
 	}
 	applyModel(cfg, *f.Model)
-	var takeover *attach.Result
+	var takeover *types.Result
 	if cmd == cli.CmdAttach {
 		if *f.NoSave {
 			st.FailErr("", errors.New(texts.MsgAttachNoSave))
@@ -298,7 +298,7 @@ func main() {
 		st.FailErr("", err)
 		exitNow(1)
 	}
-	opts := []repl.Option{repl.WithStreams(st), repl.WithProfile(prof), repl.WithToolViews(views), repl.WithTermFacts(termFacts), repl.WithTheme(cfg.Theme, cfg.Palette), repl.WithShowReasoning(cfg.ShowReasoning), repl.WithNotifier(notifier), repl.WithToolOutputLines(cfg.ToolOutputLines), repl.WithHandoffHint(hint), repl.WithConsole(con)}
+	opts := []repl.Option{repl.WithStreams(st), repl.WithProfile(prof), repl.WithToolViews(views), repl.WithTermFacts(termFacts), repl.WithTheme(cfg.Theme, cfg.Palette), repl.WithShowReasoning(cfg.ShowReasoning), repl.WithNotifier(notifier), repl.WithToolOutputLines(cfg.ToolOutputLines), repl.WithHandoffHint(hint), repl.WithConsole(con), repl.WithAttachHost(cli.NewAttachHost)}
 	if takeover != nil {
 		opts = append(opts, repl.WithTakeover(*takeover))
 	}

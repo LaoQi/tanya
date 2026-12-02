@@ -9,18 +9,18 @@ import (
 
 	"github.com/LaoQi/battlelab/agent"
 	"github.com/LaoQi/battlelab/ctty"
-	"github.com/LaoQi/tanya/attach"
+	"github.com/LaoQi/tanya/cli"
 	"github.com/LaoQi/tanya/readline"
 	"github.com/LaoQi/tanya/texts"
 )
 
-func entryOf(t *testing.T, a *agent.Agent) attach.Entry {
+func entryOf(t *testing.T, a *agent.Agent) cli.Entry {
 	t.Helper()
 	dir, ok := a.RunDir()
 	if !ok {
 		t.Fatal("应有 run 目录")
 	}
-	list, err := attach.List(dir)
+	list, err := cli.List(dir)
 	if err != nil || len(list) != 1 {
 		t.Fatalf("注册项异常: %v %d", err, len(list))
 	}
@@ -50,31 +50,31 @@ func TestAttachRegistersEntry(t *testing.T) {
 	r.startAttach()
 	t.Cleanup(r.stopAttach)
 	e := entryOf(t, a)
-	if e.PID != os.Getpid() || e.State != attach.StateIdle {
+	if e.PID != os.Getpid() || e.State != cli.StateIdle {
 		t.Fatalf("注册项字段异常: %+v", e)
 	}
 	if e.Session == "" || e.Sock == "" {
 		t.Fatalf("注册项缺字段: %+v", e)
 	}
-	if e.Path != attach.EntryPath(dir, os.Getpid()) {
+	if e.Path != cli.EntryPath(dir, os.Getpid()) {
 		t.Fatalf("注册项路径应指向 run 目录: %q", e.Path)
 	}
 	if e.Title == "" {
 		t.Error("标题不应为空")
 	}
 	r.setBusy(true)
-	if got := entryOf(t, a).State; got != attach.StateBusy {
+	if got := entryOf(t, a).State; got != cli.StateBusy {
 		t.Fatalf("忙碌态未写入: %q", got)
 	}
 	if entryOf(t, a).TurnStarted.IsZero() {
 		t.Error("忙碌态应带回合起点")
 	}
 	r.setBusy(false)
-	if got := entryOf(t, a).State; got != attach.StateIdle {
+	if got := entryOf(t, a).State; got != cli.StateIdle {
 		t.Fatalf("空闲态未写入: %q", got)
 	}
 	r.stopAttach()
-	if list, _ := attach.List(dir); len(list) != 0 {
+	if list, _ := cli.List(dir); len(list) != 0 {
 		t.Fatal("停止后注册项应删除")
 	}
 }
@@ -88,13 +88,13 @@ func TestTakeoverIdleHandsOverAndExits(t *testing.T) {
 
 	runDone := make(chan error, 1)
 	go func() { runDone <- r.Run() }()
-	var e attach.Entry
+	var e cli.Entry
 	waitFor(t, 2*time.Second, func() bool {
 		dir, ok := a.RunDir()
 		if !ok {
 			return false
 		}
-		list, err := attach.List(dir)
+		list, err := cli.List(dir)
 		if err != nil || len(list) != 1 {
 			return false
 		}
@@ -102,7 +102,7 @@ func TestTakeoverIdleHandsOverAndExits(t *testing.T) {
 		return true
 	})
 
-	c, err := attach.Open(e)
+	c, err := cli.Open(e)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -139,22 +139,22 @@ func TestTakeoverIdleHandsOverAndExits(t *testing.T) {
 		t.Error("事实行应落盘")
 	}
 	dir, _ := a.RunDir()
-	if list, _ := attach.List(dir); len(list) != 0 {
+	if list, _ := cli.List(dir); len(list) != 0 {
 		t.Fatal("移交后注册项应删除")
 	}
 }
 
-func pendingTakeover(t *testing.T, r *REPL, e attach.Entry, force bool) (*attach.Client, chan attach.Result) {
+func pendingTakeover(t *testing.T, r *REPL, e cli.Entry, force bool) (*cli.Client, chan cli.Result) {
 	t.Helper()
-	c, err := attach.Open(e)
+	c, err := cli.Open(e)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	res := make(chan attach.Result, 1)
+	res := make(chan cli.Result, 1)
 	go func() {
 		got, err := c.Takeover(force)
 		if err != nil {
-			got = attach.Result{Code: err.Error()}
+			got = cli.Result{Code: err.Error()}
 		}
 		res <- got
 	}()
@@ -303,22 +303,22 @@ func TestTakeoverStalePendingDoesNotBlock(t *testing.T) {
 	e := entryOf(t, a)
 
 	gone := make(chan struct{})
-	stale := &handover{gone: gone, deliver: make(chan attach.Result), outcome: make(chan error, 1), abort: make(chan struct{})}
+	stale := &handover{gone: gone, deliver: make(chan cli.Result), outcome: make(chan error, 1), abort: make(chan struct{})}
 	r.takeMu.Lock()
 	r.takeH = stale
 	r.takeMu.Unlock()
 	close(gone)
 
-	cl, err := attach.Open(e)
+	cl, err := cli.Open(e)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
 	defer cl.Close()
-	res := make(chan attach.Result, 1)
+	res := make(chan cli.Result, 1)
 	go func() {
 		got, err := cl.Takeover(false)
 		if err != nil {
-			got = attach.Result{Code: err.Error()}
+			got = cli.Result{Code: err.Error()}
 		}
 		res <- got
 	}()
@@ -343,7 +343,7 @@ func TestTakeoverRejectsNoSaveAndInProgress(t *testing.T) {
 	r.setBusy(true)
 	e := entryOf(t, saveAgent)
 	c, _ := pendingTakeover(t, r, e, false)
-	second, err := attach.Open(e)
+	second, err := cli.Open(e)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -352,7 +352,7 @@ func TestTakeoverRejectsNoSaveAndInProgress(t *testing.T) {
 	if err != nil {
 		t.Fatalf("第二个请求应收到应答: %v", err)
 	}
-	if res.OK || res.Code != attach.CodeInProgress {
+	if res.OK || res.Code != cli.CodeInProgress {
 		t.Fatalf("并发接管应被拒: %+v", res)
 	}
 	c.Close()
@@ -452,7 +452,7 @@ func TestTakeoverAppendNoticeFailureFailsHandover(t *testing.T) {
 		t.Fatal("事实行写不进不应完成移交")
 	}
 	got := <-res
-	if got.OK || got.Code != attach.CodeIOError {
+	if got.OK || got.Code != cli.CodeIOError {
 		t.Fatalf("应答应为 io-error: %+v", got)
 	}
 	if errb.String() == "" {

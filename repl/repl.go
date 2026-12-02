@@ -17,10 +17,10 @@ import (
 	"time"
 
 	"github.com/LaoQi/battlelab/agent"
-	"github.com/LaoQi/tanya/attach"
 	"github.com/LaoQi/tanya/readline"
 	"github.com/LaoQi/tanya/render/present"
 	"github.com/LaoQi/tanya/texts"
+	"github.com/LaoQi/tanya/types"
 )
 
 const DefaultToolOutputLines = 20
@@ -47,15 +47,16 @@ type REPL struct {
 	hint          *HandoffHint
 	resumeID      string
 
-	attachSrv     *attach.Server
-	attachDir     string
+	attachSrv     types.Server
+	attachHost    types.Host
+	attachNew     types.HostFactory
 	attachTTY     string
 	attachStarted time.Time
 	takeMu        sync.Mutex
 	takeState     attachState
 	takeH         *handover
 	takeGone      int
-	takeover      *attach.Result
+	takeover      *types.Result
 	turnMu        sync.Mutex
 	turnCancel    context.CancelFunc
 }
@@ -71,7 +72,8 @@ type options struct {
 	palette   map[string]string
 	reasoning bool
 	notifier  Notifier
-	takeover  *attach.Result
+	takeover  *types.Result
+	attachNew types.HostFactory
 	resumeID  string
 	maxLines  int
 	hint      *HandoffHint
@@ -113,8 +115,13 @@ func WithTheme(name string, palette map[string]string) Option {
 }
 
 // WithTakeover 注入接管结果：本进程是从另一实例接管的会话，启动时报告一行。
-func WithTakeover(res attach.Result) Option {
+func WithTakeover(res types.Result) Option {
 	return func(o *options) { o.takeover = &res }
+}
+
+// WithAttachHost 注入运行实例设施工厂：按 run 目录构造 Host（不注入则不注册、不可被接管）。
+func WithAttachHost(f types.HostFactory) Option {
+	return func(o *options) { o.attachNew = f }
 }
 
 // WithResume 注入 -r/--resume 命中的会话 id：启动时报告「已载入会话 X」，
@@ -190,7 +197,7 @@ func NewREPL(a *agent.Agent, promptTpl string, opts ...Option) (*REPL, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &REPL{agent: a, ed: ed, con: con, keys: keys, showReasoning: o.reasoning, notifier: o.notifier, st: o.st, takeover: o.takeover, resumeID: o.resumeID, hint: o.hint, promptTpl: promptTpl, prompt: tpl, sch: sch, sem: sem, palette: o.palette}
+	r := &REPL{agent: a, ed: ed, con: con, keys: keys, showReasoning: o.reasoning, notifier: o.notifier, st: o.st, takeover: o.takeover, attachNew: o.attachNew, resumeID: o.resumeID, hint: o.hint, promptTpl: promptTpl, prompt: tpl, sch: sch, sem: sem, palette: o.palette}
 	r.prof = o.prof
 	r.rend = render.NewThemedRenderer(r.prof, sch.MD)
 	ed.SetStyles(sem.Dim.With(r.prof), sem.Accent.With(r.prof))
