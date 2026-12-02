@@ -1,3 +1,18 @@
+## 2026-12-03 refactor(main): 接入 shell 的仪式收进 `ShellRuntime`
+
+**起因**：`main` 原先自己按顺序做 `Resolve`、判断内置解释器、接 subreaper、建围栏、`defer Reap`，
+再把这些零散喂进 `tools.Options`；通知的旁路执行与视图标题也从同一个 `Invocation` 各自取。
+同一个顺序散在入口里，任何前台重来一遍都要复刻。
+
+**改法**：
+- `main` 改为一次构造 `tools.NewShellRuntime(tools.ShellRuntimeConfig{...Interactive: true})` 并 `defer rt.Close()`；
+- 删 `notifyRunOptions`/`notifyRunner`，`buildNotifier` 只收 `rt`，用 `rt.Runner()`/`rt.Quote`；
+- 视图标题改 `rt.ShellName()`；环境段两行走 `rt.EnvLines()`，`OS:` 行仍由 `main` 组装；
+- 测试构造 `tools.NewShellRuntime` 后传参，环境段断言不变。
+
+**验证**：`gofmt -l` 干净、`go build/vet ./...`、`go test ./...` 全绿、`make cross`（darwin/windows）OK、
+`make build && python3 scripts/render_audit.py` 19 项 PASS。
+
 ## 2026-12-03 refactor(readline,main,repl): 终端所有权契约走 `tools`，删掉跨包适配器
 
 **起因**：`Console`/`Lease` 契约在 battlelab 同日移入 `tools/types`（工具契约出口在 `tools`）。本仓的 `readline.Lease`

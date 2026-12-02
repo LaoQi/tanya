@@ -12,6 +12,8 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/LaoQi/battlelab/ctty"
+	"github.com/LaoQi/battlelab/tools"
+	"github.com/LaoQi/battlelab/tools/shell"
 	"github.com/LaoQi/tanya/cli"
 	"github.com/LaoQi/tanya/config"
 	"github.com/LaoQi/tanya/texts"
@@ -148,8 +150,17 @@ func TestRootRefusalMatrix(t *testing.T) {
 	}
 }
 
+func testShellRuntime(t *testing.T) *tools.ShellRuntime {
+	t.Helper()
+	rt, err := tools.NewShellRuntime(tools.ShellRuntimeConfig{Shell: shell.BuiltinShellName})
+	if err != nil {
+		t.Fatalf("构造 shell 运行时失败: %v", err)
+	}
+	return rt
+}
+
 func TestEnvSectionNoCwdAndGolden(t *testing.T) {
-	got := envSection()
+	got := envSection(testShellRuntime(t))
 	want := "# 环境\n" +
 		"OS: " + runtime.GOOS + "/" + runtime.GOARCH + "\n" +
 		"TIMEOUT: 默认 60s（interactive 时 300s），上限 900s\n" +
@@ -175,7 +186,7 @@ func TestSystemPromptHasDestructiveOpGuard(t *testing.T) {
 }
 
 func TestSystemBaseAppendsEnvAfterPrompt(t *testing.T) {
-	base := systemBase()
+	base := systemBase(testShellRuntime(t))
 	if !strings.HasPrefix(base, strings.TrimRight(systemPromptFile, "\n")) {
 		t.Error("内置提示词应在基座最前")
 	}

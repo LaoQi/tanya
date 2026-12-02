@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	_ "embed"
 	"errors"
 	"flag"
@@ -18,7 +17,6 @@ import (
 	"github.com/LaoQi/battlelab/ctty"
 	"github.com/LaoQi/battlelab/tools"
 	"github.com/LaoQi/battlelab/tools/shell"
-	"github.com/LaoQi/battlelab/vbash"
 
 	"github.com/LaoQi/tanya/cli"
 	"github.com/LaoQi/tanya/config"
@@ -195,27 +193,29 @@ func main() {
 	}
 	shell.ProtectTerminalSignals()
 	ctty.WatchSignals()
-	inv, err := shell.Resolve(cfg.Shell)
+	home, _ := os.UserHomeDir()
+	var a *agent.Agent
+	con := readline.NewConsole()
+	rt, err := tools.NewShellRuntime(tools.ShellRuntimeConfig{
+		Shell:       cfg.Shell,
+		Home:        home,
+		Workspace:   func() string { return a.Workspace() },
+		Console:     con,
+		Environ:     os.Environ,
+		Interactive: true,
+	})
 	if err != nil {
 		st.FailErr("", err)
 		exitNow(1)
 	}
-	home, _ := os.UserHomeDir()
-	var a *agent.Agent
-	con := readline.NewConsole()
-	var fence *vbash.Fence
-	if shell.IsBuiltin(cfg.Shell) {
-		vbash.EnableSubreaper()
-		fence = vbash.NewFence()
-		defer fence.Reap()
-	}
+	defer rt.Close()
 	list, err := tools.Standard(tools.Options{
 		ShellOverride: cfg.Shell,
 		Home:          home,
 		Workspace:     func() string { return a.Workspace() },
 		Console:       con,
 		Environ:       os.Environ,
-		Fence:         fence,
+		Fence:         rt.Config().Fence,
 		ImageMaxBytes: cfg.ImageMaxBytes,
 		ImageResize:   cfg.ImageResize,
 		ImageDetail:   cfg.ImageDetail,
@@ -233,7 +233,7 @@ func main() {
 	a, err = agent.New(&cfg.Config,
 		agent.NoSave(*f.NoSave),
 		agent.WithTools(list...),
-		agent.WithSystemPrompt(systemBase()),
+		agent.WithSystemPrompt(systemBase(rt)),
 		agent.WithGlobalAgentsPath(config.GlobalAgentsPath()),
 		agent.WithAttachOps(cli.NewAttachOps(func() (string, bool) { return a.RunDir() }, appLog.Warn)),
 		agent.WithHooks(hooks...))
@@ -271,7 +271,7 @@ func main() {
 	}
 	termFacts := repl.TermFacts{Cols: facts.Cols, ColsOK: facts.SizeOK}
 	views := present.NewRegistry()
-	views.Register("run_shell", repl.ShellView(inv.Name))
+	views.Register("run_shell", repl.ShellView(rt.ShellName()))
 	sink := repl.NewToolView(st, prof, sem, repl.LiveWidth(con, termFacts), cfg.ToolOutputLines, views)
 
 	if cmd == cli.CmdAsk {
@@ -292,7 +292,7 @@ func main() {
 		return
 	}
 
-	notifier, err := buildNotifier(cfg.UI, inv, notifyRunOptions(a.Workspace, home, fence))
+	notifier, err := buildNotifier(cfg.UI, rt)
 	if err != nil {
 		st.FailErr("", err)
 		exitNow(1)
@@ -456,48 +456,26 @@ func applyModel(cfg *config.Config, v string) {
 }
 
 // systemBase 组装注入 agent 的系统提示基座：内置提示词 + 环境段（平台与执行契约）。
-func systemBase() string {
-	return systemPromptFile + "\n\n" + envSection()
+func systemBase(rt *tools.ShellRuntime) string {
+	return systemPromptFile + "\n\n" + envSection(rt)
 }
 
 // envSection 是 agent 初始化头部的环境段，由 main 组装并随基座注入。
 // shell 名与可用程序已在 run_shell 的工具描述里（含 vbash 的能力边界），不在此重复。
-func envSection() string {
+func envSection(rt *tools.ShellRuntime) string {
 	var b strings.Builder
 	b.WriteString("# 环境\n")
 	fmt.Fprintf(&b, "OS: %s/%s\n", runtime.GOOS, runtime.GOARCH)
-	fmt.Fprintf(&b, "TIMEOUT: 默认 %ds（interactive 时 %ds），上限 %ds\n", shell.TimeoutSec, shell.InteractiveTimeoutSec, shell.TimeoutLimit)
-	fmt.Fprintf(&b, "OUTPUT: stdout/stderr 头尾各 %dKB，中间截断\n", shell.MaxOutput/1000)
+	for _, line := range rt.EnvLines() {
+		b.WriteString(line + "\n")
+	}
 	return b.String()
 }
 
 // usageRow 是帮助屏的一行：spec 是写法（常用者合并长短名、不常用者只写长名）与占位符，
 // short 是 -h 精简屏的描述（认得出来即可），long 是 `tanya help` 完整屏的描述（带默认值与口径）。
-// notifyRunOptions 是 notify_cmd 的执行上下文：与 run_shell 同源——同一工作区（随 /switch 跟随）、
-// 同一环境、同一进程围栏，因此内置解释器下后台作业同样受退出收割保护。
-func notifyRunOptions(workspace func() string, home string, fence *vbash.Fence) func() shell.RunOptions {
-	return func() shell.RunOptions {
-		dir := workspace()
-		if dir == "" {
-			dir, _ = os.Getwd()
-		}
-		return shell.RunOptions{Dir: dir, Home: home, Env: os.Environ(), Fence: fence}
-	}
-}
-
-// notifyRunner 把通知脚本交给与 run_shell 同一个 shell 执行：stdio 接空设备，不借用终端。
-func notifyRunner(inv shell.Invocation, opts func() shell.RunOptions) func(context.Context, string) error {
-	return func(ctx context.Context, script string) error {
-		o := opts()
-		o.Stdin = nil
-		o.Stdout = io.Discard
-		o.Stderr = io.Discard
-		return inv.Run(ctx, script, o)
-	}
-}
-
 // buildNotifier 按配置组装通知行为（bell / OSC 9 / 外部程序，各自独立开关），全关时为 nil。
-func buildNotifier(ui config.UI, inv shell.Invocation, run func() shell.RunOptions) (repl.Notifier, error) {
+func buildNotifier(ui config.UI, rt *tools.ShellRuntime) (repl.Notifier, error) {
 	var list []repl.Notifier
 	if ui.Bell {
 		list = append(list, repl.BellNotifier())
@@ -506,7 +484,7 @@ func buildNotifier(ui config.UI, inv shell.Invocation, run func() shell.RunOptio
 		list = append(list, repl.OSCNotifier())
 	}
 	if ui.NotifyCmd != "" {
-		n, err := notify.NewCommand(ui.NotifyCmd, notifyRunner(inv, run), inv.Quote)
+		n, err := notify.NewCommand(ui.NotifyCmd, rt.Runner(), rt.Quote)
 		if err != nil {
 			return nil, err
 		}
