@@ -1,3 +1,14 @@
+## 2026-12-03 refactor(repl,config): 工具结果类型改从 `tools` 取
+
+**起因**：battlelab 同日改动把工具契约的出口收到 `tools`，`agent` 不再导出 `Output`/`Stream`/`Chunk` 与两个常量。
+本仓渲染层读的正是工具执行结果（`ToolResult.Output`），本就属于工具契约，借这次归位到 `tools`。
+
+**改法**：`repl/outputview.go` 与 6 个测试文件里 `agent.Output`/`Stream`/`Chunk` 全改 `tools.*`；`config` 两处
+`agent.DefaultImageMaxBytes` 改 `tools.DefaultImageMaxBytes`。`agent.ToolResult`/`Event` 等 agent API 词汇不动。
+
+**验证**：`gofmt -l` 干净、`go build/vet ./...`、`go test ./...` 全绿、`make cross`（darwin/windows）OK、
+`make build && python3 scripts/render_audit.py` 19 项 PASS（工具块渲染逐字节不变）。
+
 ## 2026-12-02 refactor(repl): 合并 `views/shell`——结果区改成通用渲染，标题与参数区留在 `repl`
 
 **问题**：`views/` 是个空命名空间（只装 `shell/` 一个子目录，且目录名 `views/shell` 与包名 `shellview` 不一致）；

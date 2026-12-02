@@ -6,14 +6,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LaoQi/battlelab/agent"
+	"github.com/LaoQi/battlelab/tools"
 )
 
 func TestOutputViewStatusAndBody(t *testing.T) {
-	r := &agent.Output{
-		Streams: []agent.Stream{
-			{Chunks: []agent.Chunk{{Data: "ok\n"}}},
-			{Stderr: true, Chunks: []agent.Chunk{{Data: "boom\n"}}},
+	r := &tools.Output{
+		Streams: []tools.Stream{
+			{Chunks: []tools.Chunk{{Data: "ok\n"}}},
+			{Stderr: true, Chunks: []tools.Chunk{{Data: "boom\n"}}},
 		},
 		Duration: 1500 * time.Millisecond,
 		ExitCode: 0,
@@ -35,7 +35,7 @@ func TestOutputViewTruncatesMiddle(t *testing.T) {
 	for i := 1; i <= 10; i++ {
 		lines = append(lines, fmt.Sprintf("L%02d", i))
 	}
-	r := &agent.Output{Streams: []agent.Stream{{Chunks: []agent.Chunk{{Data: strings.Join(lines, "\n") + "\n"}}}}}
+	r := &tools.Output{Streams: []tools.Stream{{Chunks: []tools.Chunk{{Data: strings.Join(lines, "\n") + "\n"}}}}}
 	v, _ := outputView(r, 80, 4)
 	body := strings.Split(strings.Trim(v.Body, "\n"), "\n")
 	if len(body) != outputHeadLines+outputTailLines {
@@ -50,8 +50,8 @@ func TestOutputViewTruncatesMiddle(t *testing.T) {
 }
 
 func TestOutputViewTruncationMarkerAndStatus(t *testing.T) {
-	r := &agent.Output{
-		Streams: []agent.Stream{{Chunks: []agent.Chunk{{Truncated: 2048}, {Data: "x\n"}}}},
+	r := &tools.Output{
+		Streams: []tools.Stream{{Chunks: []tools.Chunk{{Truncated: 2048}, {Data: "x\n"}}}},
 		Err:     "cwd 不存在",
 	}
 	v, _ := outputView(r, 80, 20)

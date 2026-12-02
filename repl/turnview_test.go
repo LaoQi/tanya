@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/LaoQi/battlelab/agent"
+	"github.com/LaoQi/battlelab/tools"
 	"github.com/LaoQi/tanya/texts"
 )
 
@@ -142,7 +143,7 @@ func TestTurnGapOnce(t *testing.T) {
 	}
 	turn.Handle(agent.Event{Kind: agent.EventToolStart, ToolName: "run_shell", ToolArgs: `{"command":"echo hi"}`})
 	turn.Handle(agent.Event{Kind: agent.EventToolEnd, ToolName: "run_shell", ToolArgs: `{"command":"echo hi"}`,
-		Result: agent.ToolResult{Output: &agent.Output{ExitCode: 0}}})
+		Result: agent.ToolResult{Output: &tools.Output{ExitCode: 0}}})
 	if !strings.Contains(buf.String(), "▸ vbash$") || !strings.Contains(buf.String(), "↳ exit 0") {
 		t.Errorf("事件应送达工具视图: %q", buf.String())
 	}

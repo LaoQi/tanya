@@ -10,6 +10,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/LaoQi/battlelab/agent"
+	"github.com/LaoQi/battlelab/tools"
 )
 
 type UI struct {
@@ -108,7 +109,7 @@ func Default() *Config {
 		UI: UI{
 			Theme:           DefaultTheme,
 			ToolOutputLines: DefaultToolOutputLines,
-			ImageMaxBytes:   agent.DefaultImageMaxBytes,
+			ImageMaxBytes:   tools.DefaultImageMaxBytes,
 			ImageResize:     true,
 		},
 	}
@@ -185,7 +186,7 @@ func Load(path string) (*Config, error) {
 		cfg.ToolOutputLines = DefaultToolOutputLines
 	}
 	if cfg.ImageMaxBytes < 1 {
-		cfg.ImageMaxBytes = agent.DefaultImageMaxBytes
+		cfg.ImageMaxBytes = tools.DefaultImageMaxBytes
 	}
 	if cfg.MaxRetries < 0 || cfg.MaxRetries > maxRetriesLimit {
 		cfg.MaxRetries = DefaultMaxRetries

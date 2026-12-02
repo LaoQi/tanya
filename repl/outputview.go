@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/LaoQi/battlelab/agent"
+	"github.com/LaoQi/battlelab/tools"
 	"github.com/LaoQi/tanya/render/present"
 	"github.com/LaoQi/tanya/render/term"
 	"github.com/LaoQi/tanya/texts"
@@ -22,7 +22,7 @@ type tagLine struct {
 
 // outputView 把工具返回的结构化执行事实渲成正文与状态行：合并 stdout/stderr（stderr 行带 `2| ` 前缀）、
 // 按总行数截断，状态行 = 退出/中断/超时状态 · 耗时 · 行数。只读 Output 的字段，不认具体工具。
-func outputView(out *agent.Output, width, maxLines int) (present.View, bool) {
+func outputView(out *tools.Output, width, maxLines int) (present.View, bool) {
 	if out == nil {
 		return present.View{}, false
 	}
@@ -37,7 +37,7 @@ func outputView(out *agent.Output, width, maxLines int) (present.View, bool) {
 	return present.View{Body: present.Indent(lines), Status: strings.Join(parts, " · ")}, true
 }
 
-func outputLines(out *agent.Output, width, maxLines int) ([]string, string, int, bool) {
+func outputLines(out *tools.Output, width, maxLines int) ([]string, string, int, bool) {
 	var tagged []tagLine
 	for _, s := range out.Streams {
 		for _, l := range chunkLines(s.Chunks) {
@@ -66,7 +66,7 @@ func outputLines(out *agent.Output, width, maxLines int) ([]string, string, int,
 	return lines, outputStatus(out), total, trunc
 }
 
-func chunkLines(chunks []agent.Chunk) []string {
+func chunkLines(chunks []tools.Chunk) []string {
 	var out []string
 	for _, c := range chunks {
 		if c.Truncated > 0 {
@@ -80,7 +80,7 @@ func chunkLines(chunks []agent.Chunk) []string {
 	return out
 }
 
-func outputStatus(out *agent.Output) string {
+func outputStatus(out *tools.Output) string {
 	switch {
 	case out.Interrupted && out.NotStarted:
 		return texts.MsgToolNotStarted

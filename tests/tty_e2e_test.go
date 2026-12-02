@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/LaoQi/battlelab/agent"
+	"github.com/LaoQi/battlelab/tools"
 	"github.com/LaoQi/battlelab/tools/shell"
 	"github.com/LaoQi/tanya/readline"
 	"golang.org/x/sys/unix"
@@ -60,7 +60,7 @@ func realTTYTool(t *testing.T, c shell.Console) *shell.Tool {
 	return tool
 }
 
-func runArgs(t *testing.T, c shell.Console, args map[string]any) *agent.Output {
+func runArgs(t *testing.T, c shell.Console, args map[string]any) *tools.Output {
 	t.Helper()
 	raw, err := json.Marshal(args)
 	if err != nil {
@@ -76,7 +76,7 @@ func runArgs(t *testing.T, c shell.Console, args map[string]any) *agent.Output {
 
 func newReadlineConsole() shell.Console { return rlConsole{readline.NewConsole()} }
 
-func stdoutOf(r *agent.Output) string {
+func stdoutOf(r *tools.Output) string {
 	var b strings.Builder
 	for _, s := range r.Streams {
 		if s.Stderr {

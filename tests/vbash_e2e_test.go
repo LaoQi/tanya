@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/LaoQi/battlelab/agent"
+	"github.com/LaoQi/battlelab/tools"
 	"github.com/LaoQi/battlelab/tools/shell"
 )
 
@@ -39,7 +39,7 @@ func vbashTTYTool(t *testing.T, c shell.Console) *shell.Tool {
 	return tool
 }
 
-func runVbashArgs(t *testing.T, c shell.Console, args map[string]any) *agent.Output {
+func runVbashArgs(t *testing.T, c shell.Console, args map[string]any) *tools.Output {
 	t.Helper()
 	raw, err := json.Marshal(args)
 	if err != nil {
