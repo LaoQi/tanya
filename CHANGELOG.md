@@ -1,3 +1,13 @@
+## 2026-12-03 refactor(main): 工具装配与进程级函数走 `tools` 门面
+
+**改法**：
+- 装配改 `tools.Standard(rt.Config(), tools.ImageConfig{...})`，不再出现 `tools.Options` 的影子字段；
+- 入口三处 `shell.*`（`IsSessionHost`/`RunSessionHostIfRequested`/`ProtectTerminalSignals`）改走 `tools.*`；
+- `main.go` 至此不再导入 `tools/shell` 与 `vbash`——shell 的接入仪式全在 `ShellRuntime` 内，写法只剩配置与注入。
+
+**验证**：`gofmt -l` 干净、`go build/vet ./...`、`go test ./...` 全绿、`make cross`（darwin/windows）OK、
+`make build && python3 scripts/render_audit.py` 19 项 PASS。
+
 ## 2026-12-03 refactor(main): 接入 shell 的仪式收进 `ShellRuntime`
 
 **起因**：`main` 原先自己按顺序做 `Resolve`、判断内置解释器、接 subreaper、建围栏、`defer Reap`，

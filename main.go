@@ -16,7 +16,6 @@ import (
 	"github.com/LaoQi/battlelab/agent"
 	"github.com/LaoQi/battlelab/ctty"
 	"github.com/LaoQi/battlelab/tools"
-	"github.com/LaoQi/battlelab/tools/shell"
 
 	"github.com/LaoQi/tanya/cli"
 	"github.com/LaoQi/tanya/config"
@@ -56,10 +55,10 @@ func main() {
 	// maybeReinject 会以同一 pid re-exec 一次（早开会每次启动留两条 header），
 	// applyWorkspace 会 chdir（header 里的 cwd 要记生效工作区而不是启动目录）。
 	defCrash := filepath.Join(filepath.Dir(config.DefaultLogFile()), diag.CrashName)
-	if shell.IsSessionHost() {
+	if tools.IsSessionHost() {
 		setupCrash(defCrash)
 	}
-	shell.RunSessionHostIfRequested()
+	tools.RunSessionHostIfRequested()
 	flag.CommandLine.Init("tanya", flag.ExitOnError)
 	maybeReinject()
 	f := cli.RegisterFlags(flag.CommandLine)
@@ -191,7 +190,7 @@ func main() {
 		}
 		return
 	}
-	shell.ProtectTerminalSignals()
+	tools.ProtectTerminalSignals()
 	ctty.WatchSignals()
 	home, _ := os.UserHomeDir()
 	var a *agent.Agent
@@ -209,16 +208,12 @@ func main() {
 		exitNow(1)
 	}
 	defer rt.Close()
-	list, err := tools.Standard(tools.Options{
-		ShellOverride: cfg.Shell,
-		Home:          home,
-		Workspace:     func() string { return a.Workspace() },
-		Console:       con,
-		Environ:       os.Environ,
-		Fence:         rt.Config().Fence,
-		ImageMaxBytes: cfg.ImageMaxBytes,
-		ImageResize:   cfg.ImageResize,
-		ImageDetail:   cfg.ImageDetail,
+	list, err := tools.Standard(rt.Config(), tools.ImageConfig{
+		Workspace: func() string { return a.Workspace() },
+		Home:      home,
+		MaxBytes:  cfg.ImageMaxBytes,
+		Resize:    cfg.ImageResize,
+		Detail:    cfg.ImageDetail,
 	})
 	if err != nil {
 		st.FailErr("", err)
