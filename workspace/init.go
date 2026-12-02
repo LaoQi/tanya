@@ -18,7 +18,6 @@ const (
 	MsgInitNoteIgnore   = "忽略 .tanya/ 全部内容"
 	MsgInitNoteReadme   = "目录用途说明（勿删）"
 	MsgInitNoteAgents   = "项目说明骨架"
-	MsgInitSkipNoTTY    = "非交互未询问；如需：echo '*' > .tanya/.gitignore"
 	MsgInitSkipDeclined = "已选择不创建；如需：echo '*' > .tanya/.gitignore"
 	MsgInitNoLocalDir   = "初始化需要本地会话目录名（Config.LocalDir 为空）"
 )
@@ -84,13 +83,13 @@ func InitWorkspace(cfg *agent.Config, o InitOptions) (*InitReport, error) {
 	}
 	rep.Entries = append(rep.Entries, e)
 
-	e, err = initIgnore(filepath.Join(local, ".gitignore"), o.ConfirmIgnore)
+	e, err = ensureFile(filepath.Join(cwd, "AGENTS.md"), MsgInitNoteAgents, agentsSkeleton(filepath.Base(cwd)))
 	if err != nil {
 		return nil, err
 	}
 	rep.Entries = append(rep.Entries, e)
 
-	e, err = ensureFile(filepath.Join(cwd, "AGENTS.md"), MsgInitNoteAgents, agentsSkeleton(filepath.Base(cwd)))
+	e, err = initIgnore(filepath.Join(local, ".gitignore"), o.ConfirmIgnore)
 	if err != nil {
 		return nil, err
 	}
@@ -110,9 +109,7 @@ func initIgnore(path string, confirm func() bool) (InitEntry, error) {
 		return e, fmt.Errorf(MsgInitFailFmt, path, errors.New(MsgInitNotFile))
 	}
 	if confirm == nil {
-		e.Action = InitSkipped
-		e.Reason = MsgInitSkipNoTTY
-		return e, nil
+		return ensureFile(path, e.Note, ignoreFileContent)
 	}
 	if !confirm() {
 		e.Action = InitSkipped

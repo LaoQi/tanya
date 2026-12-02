@@ -85,14 +85,16 @@ func TestRunInitReportNonInteractive(t *testing.T) {
 	if strings.Contains(got, MsgInitAskIgnore) {
 		t.Errorf("非交互不应提问:\n%s", got)
 	}
-	if want := MsgInitTagSkip + "  " + initRel(".gitignore") + "  " + workspace.MsgInitSkipNoTTY; !strings.Contains(got, want) {
-		t.Errorf("报告缺少 %q:\n%s", want, got)
+	if want := MsgInitTagNew + "  " + initRel(".gitignore"); !strings.Contains(got, want) {
+		t.Errorf("非交互应直接新建忽略文件:\n%s", got)
 	}
-	if _, err := os.Stat(filepath.Join(dir, ".tanya", ".gitignore")); !os.IsNotExist(err) {
-		t.Errorf("非交互不应写入忽略文件: %v", err)
+	if _, err := os.Stat(filepath.Join(dir, ".tanya", ".gitignore")); err != nil {
+		t.Errorf("非交互应写入忽略文件: %v", err)
 	}
-	if !strings.Contains(got, MsgInitTagNew+"  AGENTS.md") {
-		t.Errorf("骨架仍应创建:\n%s", got)
+	for _, want := range []string{MsgInitTagNew + "  AGENTS.md", MsgInitHint} {
+		if !strings.Contains(got, want) {
+			t.Errorf("报告缺少 %q:\n%s", want, got)
+		}
 	}
 }
 

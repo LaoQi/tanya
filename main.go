@@ -217,6 +217,7 @@ func main() {
 			st.FailErr("", err)
 			exitNow(1)
 		}
+		return
 	}
 	shell.ProtectTerminalSignals()
 	ctty.WatchSignals()
@@ -912,12 +913,12 @@ func (c consoleForShell) LendFull(cmd *exec.Cmd, capture io.Writer) (shell.Lease
 }
 
 // validateResumeFlag 校验 --resume 的适用模式：它是启动即载入会话的 REPL 行为，
-// 与 ask/config/attach 三种子命令互斥（attach 本身就是指定接管目标）。
+// 与 ask/init/config/attach 四种子命令互斥（子命令不做 REPL 启动，attach 本身就指定了接管目标）。
 func validateResumeFlag(cmd repl.Cmd, resume bool) error {
 	if !resume {
 		return nil
 	}
-	if cmd == repl.CmdREPL || cmd == repl.CmdInit {
+	if cmd == repl.CmdREPL {
 		return nil
 	}
 	return errors.New(repl.FlagResumeMode)

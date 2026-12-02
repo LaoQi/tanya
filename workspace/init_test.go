@@ -156,31 +156,38 @@ func TestInitKeepsExistingAgents(t *testing.T) {
 	}
 }
 
-func TestInitIgnoreSkipped(t *testing.T) {
-	cases := []struct {
-		name string
-		o    InitOptions
-		want string
-	}{
-		{"非交互", InitOptions{}, MsgInitSkipNoTTY},
-		{"用户拒绝", InitOptions{ConfirmIgnore: func() bool { return false }}, MsgInitSkipDeclined},
+func TestInitIgnoreDefaultCreate(t *testing.T) {
+	isolatePromptEnv(t)
+	cwd, _ := os.Getwd()
+	rep, err := InitWorkspace(initConfig(t), InitOptions{})
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			isolatePromptEnv(t)
-			cwd, _ := os.Getwd()
-			rep, err := InitWorkspace(initConfig(t), c.o)
-			if err != nil {
-				t.Fatal(err)
-			}
-			e := entryOf(t, rep, ".tanya/.gitignore")
-			if e.Action != InitSkipped || e.Reason != c.want {
-				t.Errorf("应报告跳过与原因: %+v", e)
-			}
-			if _, err := os.Stat(filepath.Join(cwd, ".tanya", ".gitignore")); !os.IsNotExist(err) {
-				t.Errorf("未确认时不应落盘: %v", err)
-			}
-		})
+	if e := entryOf(t, rep, ".tanya/.gitignore"); e.Action != InitCreated {
+		t.Errorf("没有确认回调（非交互）时应直接新建: %+v", e)
+	}
+	b, err := os.ReadFile(filepath.Join(cwd, ".tanya", ".gitignore"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(b) != ignoreFileContent {
+		t.Errorf("忽略文件内容: %q", string(b))
+	}
+}
+
+func TestInitIgnoreDeclined(t *testing.T) {
+	isolatePromptEnv(t)
+	cwd, _ := os.Getwd()
+	rep, err := InitWorkspace(initConfig(t), InitOptions{ConfirmIgnore: func() bool { return false }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := entryOf(t, rep, ".tanya/.gitignore")
+	if e.Action != InitSkipped || e.Reason != MsgInitSkipDeclined {
+		t.Errorf("应报告跳过与原因: %+v", e)
+	}
+	if _, err := os.Stat(filepath.Join(cwd, ".tanya", ".gitignore")); !os.IsNotExist(err) {
+		t.Errorf("拒绝后不应落盘: %v", err)
 	}
 }
 

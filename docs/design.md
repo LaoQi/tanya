@@ -70,7 +70,7 @@ $ ps -eo pid,args
 
 - `tanya`：交互 REPL，维护内存 messages 历史，SSE 逐 token 流式输出
 - `tanya ask "问题"`：单发，输出后退出。单发默认走 plain+verbose 档（`repl.SingleShot` 在 CLI 模式为 rich 时降到 `modePlainVerbose`；显式 `-p` 更窄则保持不动）：无状态行与心跳、无光标控制（工具块追加式）、正文原样直出，颜色仍按终端能力保留，`End()` 按 plain 语义"缺行尾换行才补"
-- `tanya init`：新工作区脚手架，建 `<cwd>/.tanya/sessions/`、询问后建 `<cwd>/.tanya/.gitignore`（内容 `*`）、缺口时建 `<cwd>/AGENTS.md` 骨架，随后与普通模式无异地进入 REPL（见下节）
+- `tanya init`：新工作区脚手架，建 `<cwd>/.tanya/sessions/`、建 `<cwd>/.tanya/.gitignore`（内容 `*`，交互终端里先问一句）、缺口时建 `<cwd>/AGENTS.md` 骨架，**建完即退出**（不进入 REPL，见下节）
 - `tanya config`：把内置默认配置示例原样打到 stdout（见下节）
 - `tanya attach`：接管同一工作区里正在运行的实例（对方平滑退出、本进程接手该会话），选项写在子命令之后（裸 pid `N` 或 `--pid N` / `--force` / `--list`，`repl.ParseAttachArgs`）——本进程的常规启动流程照旧，只是先完成发现与接管，再把会话接管过来（见《接管运行中的实例》）
 - 全局参数：**常用者有短名、长名两种写法**——`-c`/`--config <path>` 指定配置文件、`-C`/`--workspace <dir>` 指定工作区（见《`-C <目录>`》）、`-n`/`--no-save` 只读会话（见《会话与上下文》存储小节）、`-p`/`--plain` 输出档、`-r`/`--resume` 启动即恢复最近会话（见《`-r`/`--resume`》）、`-v`/`--version` 显示版本；**不常用者只有长名**——`--session-mode local/global/auto` 会话存储模式、`--model <name>` 覆盖本次运行的模型、`--verbose`（须与 `--plain` 同用，故无短名）
@@ -83,17 +83,17 @@ $ ps -eo pid,args
 
 `ask` 的设计目标是**给机器用**：父代理、脚本、CI 拿它当一次函数调用，输出会被解析而不是给人看。因此它默认降到 plain+verbose 档（无装饰、无状态行与心跳、无光标控制），并**刻意不参与交互向的注意力反馈**——通知只服务于 REPL 对话回合与 `interactive` 工具等待输入（见《终端通知》），CLI `ask` 子命令既不装配通知行为、也不可达其触发点（`main.go` 的 `CmdAsk` 分支直接 `a.Ask`，不构造 `turn`；REPL 内的对话回合不受此限，照常参与通知）。「输出杂音最小化」是硬口径：新增任何「人机对话才需要」的表现层特性都不作用于 `ask`。
 
-### init 模式（`agent/init.go` + `repl/initflow.go`）
+### init 模式（`workspace/init.go` + `repl/initflow.go`）
 
-新工作区（通常既无 `.tanya/` 也无 `AGENTS.md`）的一次性脚手架，之后与普通 REPL **完全无二**：不改提示符、不加斜杠命令、不改运行期行为。只作用于启动目录，不做项目探测、不调模型、不碰 `~/.config/tanya/*`。
+新工作区（通常既无 `.tanya/` 也无 `AGENTS.md`）的一次性脚手架，口径与 `ask`/`config` 同类：**命令做完即退出**，不进入 REPL、不建 run 注册、不开会话。想开工就是再运行一次 `tanya`（报告末行给出这一步）。只作用于启动目录，不做项目探测、不调模型、不碰 `~/.config/tanya/*`。
 
-- 四项动作，逐项幂等、永不覆盖既有文件：建 `<cwd>/.tanya/sessions/`（0755）→ 建 `<cwd>/.tanya/README`（目录用途说明，0644）→ 询问后建 `<cwd>/.tanya/.gitignore`（`*\n`，0644）→ 缺 `AGENTS.md` 时建骨架（`# <目录名>` + `## 项目说明` + `## 构建与测试` 两小节 + 生成标记注释，0644）
+- 四项动作，逐项幂等、永不覆盖既有文件，顺序固定：建 `<cwd>/.tanya/sessions/`（0755）→ 建 `<cwd>/.tanya/README`（目录用途说明，0644）→ 缺 `AGENTS.md` 时建骨架（`# <目录名>` + `## 项目说明` + `## 构建与测试` 两小节 + 生成标记注释，0644）→ 建 `<cwd>/.tanya/.gitignore`（`*\n`，0644）。**骨架排在忽略文件之前**：询问可能在终端里等应答，被 `^C`/超时打断时骨架仍完整（事故现场：`.tanya/` 有了、`AGENTS.md` 没有）
 - `.tanya/README` 的用途：把目录可辨识性做进工作区（内容述明由 tanya 创建、勿删，并列出 `sessions/`/`archive/`/`run/` 各存什么）——事故的直接诱因是 agent 把无说明的 `.tanya/` 误认作自己的实验脚手架，属**预防**手段（不治抢救能力，那由「落盘不做静默重建」与 `/export` 承担）；用 `ensureFile` 建、既有文件一律不覆盖（用户可自行改写）；与 `.tanya/` 标记一致，`global`/`--session-mode global` 下亦照建（会话实际落全局 data_dir，但工作区标记仍在）
-- **顺序不变量**：`main` 在配置与 `--session-mode` 覆盖之后、`agent.New` 之前调用 `repl.RunInit`。`.tanya/` 既是会话落点、也是 `session_mode: auto` 的判定依据（`resolveSessionDir` 的 `isDir(cwd/.tanya)`），先建后 New 才知道本次启动要落本地工作区，首个会话即写入 `<cwd>/.tanya/sessions/`；同一次构造里 `promptBuilder` 也随即读到新生成的 AGENTS.md（进入本次会话 system 快照，`/new` 时重读）
-- 忽略文件走交互确认：`ctty.Open()` 打开 `/dev/tty` 成功才提问（`是否…？[Y/n]`，**空行/直接回车默认同意**，`y`/`yes` 为真，`n`/`no` 与其它输入为拒；读到 EOF 且无内容（如 `^D`）亦为拒，避免无输入时误建），失败即非交互（管道调用、无控制终端、Windows stub）不提问也不创建，报告里以 `MsgInitSkipNoTTY` 说明并给出手动命令；用户拒绝为 `MsgInitSkipDeclined`。既有 `.gitignore` 时不再提问
-- 报告：`repl.RunInit` 编排（头行 → 询问 → `agent.InitWorkspace` → 条目与会话目录行 + 一行提示），走 `st.Print`（KindNotice，plain 下仍可见），标记着色只用 `sem.Ok`/`sem.Dim`；条目路径相对工作区显示，头行与会话目录经 `initPath` 做 `~` 归约（不用提示符的 `shortPath` 缩写，避免报错路径被压缩）；`SessionDir` 取自 `resolveSessionDir(cfg, cwd)`，与 `agent.New` 同函数同输入，显式 `--session-mode global` 时如实报告 global 落点（`.tanya/` 标记照建）
-- 失败即中止：任一项创建失败（`AGENTS.md` 是目录、`sessions` 是文件、写入出错）返回 `MsgInitFailFmt` 错误，`main` 打印后以 1 退出、不进 REPL；幂等使重试安全
-- CLI：`tanya init` 无参数（带多余参数报 `MsgInitUsage`），`-n` 只读会话与 init 不冲突（骨架照建，会话不写盘）；`repl.ParseCommand` 统一解析 `ask`/`init`/`config`，未知首 token 保持旧行为（忽略并进 REPL）
+- 与启动流程的关系：`main` 在配置与 `--session-mode` 覆盖之后调用 `repl.RunInit`，成功即 `return`（不再走 `shell.Resolve`/`agent.New`/`REPL.Run`）。`.tanya/` 既是会话落点、也是 `session_mode: auto` 的判定依据（`resolveSessionDir` 的 `isDir(cwd/.tanya)`），故**下一次** `tanya` 启动才据此落本地工作区，首个会话写入 `<cwd>/.tanya/sessions/`，`promptBuilder` 也在那时读到新生成的 AGENTS.md（进入该系统快照）
+- 忽略文件的询问条件：**stdin 是终端**（`ctty.Probe().StdinTTY`）且 `/dev/tty` 可打开才问（`是否…？[Y/n]`，**空行/直接回车默认同意**，`y`/`yes` 为真，`n`/`no` 与其它输入为拒；读到 EOF 且无内容（如 `^D`）亦为拒，避免无输入时误建）。非交互（`</dev/null`、管道调用、agent 的 `run_shell`、Windows stub）**不问、直接建**——`*` 忽略没有风险，脚本拿到的就是完整脚手架；不用「`/dev/tty` 能否打开」判定，因为带控制终端但无人应答的调用（`run_shell`）会在提问处永久挂住。用户拒绝为 `MsgInitSkipDeclined`，既有 `.gitignore` 时不提问
+- 报告：`repl.RunInit` 编排（头行 → 询问 → `workspace.InitWorkspace` → 条目与会话目录行 + 下一步提示），走 `st.Print`（KindNotice，plain 下仍可见），标记着色只用 `sem.Ok`/`sem.Dim`；条目路径相对工作区显示，头行与会话目录经 `initPath` 做 `~` 归约（不用提示符的 `shortPath` 缩写，避免报错路径被压缩）；`SessionDir` 取自 `resolveSessionDir(cfg, cwd)`，与 `agent.New` 同函数同输入，显式 `--session-mode global` 时如实报告 global 落点（`.tanya/` 标记照建）
+- 失败即中止：任一项创建失败（`AGENTS.md` 是目录、`sessions` 是文件、写入出错）返回 `MsgInitFailFmt` 错误，`main` 打印后以 1 退出；幂等使重试安全
+- CLI：`tanya init` 无参数（带多余参数报 `MsgInitUsage`）；REPL 选项（`-n`/`-p`/`--model` 等）对它无作用；`-r` 与 init **互斥**（`main.validateResumeFlag`：子命令不启动 REPL）；`repl.ParseCommand` 统一解析 `ask`/`init`/`config`，未知首 token 保持旧行为（忽略并进 REPL）
 
 ### config 子命令（`repl/configflow.go`）
 
@@ -112,7 +112,7 @@ $ ps -eo pid,args
 - **三条出口**：①无候选 → 静默开新会话（不报错、不打提示）；②目标无活体持有者 → `Agent.LoadSession` 载入；③目标被另一实例持有 → **走现有 attach 路径接管**（`runAttach` 带 `--pid`），对方平滑退出、本进程续写同一文件。
 - **顺序不变量**：先定会话、再查持有者。反过来（先排除有实例的再取最新）会选错——A 拿着旧会话 S1、S2 更新但无人持有时应载入 S2，而非接管 A。
 - **报告时机**：载入时由 `Run` 在欢迎屏之后、`autoArchivePrompt()` **之前**打 `已载入会话 <id>`（`WithResume` 注入 id）——先载入再自动归档，恢复的会话才稳定落在 `Exclude` 面上；接管时复用既有 `MsgAttachTakenOverFmt`（「已接管会话 X（来自另一进程 · 工作区）」），不再追加载入行。
-- **互斥与边角**：`-r`/`--resume` 只适用于交互 REPL（与 `ask`/`config`/`attach` 互斥，`main.validateResumeFlag`；`init` 允许——先脚手架再载入，同一条 REPL 路径）；`-r -n` 且目标被持有 → 报错（接管必须落盘）；持有者多于一个 → 报错列出（对齐 attach「不自动选择」的既有纪律）；**竞态回落**：快照判定有持有者、到接管时对方已退出（`attach.Alive` 为假）→ 直接载入并提示一行（此时无并发写者，与「无人持有」同态），其余接管错误照常抛出。
+- **互斥与边角**：`-r`/`--resume` 只适用于交互 REPL（与 `ask`/`init`/`config`/`attach` 四种子命令互斥，`main.validateResumeFlag`；`init` 建完即退、不启动 REPL，故不存在「先脚手架再载入」的组合）；`-r -n` 且目标被持有 → 报错（接管必须落盘）；持有者多于一个 → 报错列出（对齐 attach「不自动选择」的既有纪律）；**竞态回落**：快照判定有持有者、到接管时对方已退出（`attach.Alive` 为假）→ 直接载入并提示一行（此时无并发写者，与「无人持有」同态），其余接管错误照常抛出。
 - **不改 battlelab**：`SessionInfo.ModTime`、`ListSessions`、`RunDirFor`、`attach.Snapshot` 全部现成，改动集中在 `main` 与 `repl`。
 
 ## LLM 接入

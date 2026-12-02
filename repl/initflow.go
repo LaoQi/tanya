@@ -17,6 +17,9 @@ import (
 )
 
 func RunInit(st *streams, sem theme.Semantics, prof term.Profile, cfg *agent.Config) error {
+	if !ctty.Probe().StdinTTY {
+		return runInit(st, sem, prof, cfg, nil)
+	}
 	tty, err := ctty.Open()
 	if err != nil {
 		return runInit(st, sem, prof, cfg, nil)

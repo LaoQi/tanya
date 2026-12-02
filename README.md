@@ -56,7 +56,7 @@ tanya ask "这段报错什么意思"   # 单发提问，输出后退出
 ```bash
 tanya                 # 交互 REPL（默认）：多轮对话，流式输出，会话落盘
 tanya ask "问题"      # 单发提问后退出（纯文本 + verbose 档，供父代理解析）
-tanya init            # 新工作区脚手架：建 .tanya/ 与 AGENTS.md 骨架，随后进 REPL
+tanya init            # 新工作区脚手架：建 .tanya/ 与 AGENTS.md 骨架（幂等，建完即退出）
 tanya config          # 把内置默认配置示例写到 stdout（可重定向为配置文件）
 tanya attach          # 接管同一工作区里正在运行的实例
 ```
@@ -191,7 +191,7 @@ tanya attach --prune     # 清理崩溃/SIGKILL 留下的陈旧注册
 | 工作区 | `<启动目录>/AGENTS.md` |
 
 - 文件不存在或内容空白则跳过该层；在会话开始（`/new`、`/load`、启动）时快照，会话中进行改动不影响本次会话。
-- `tanya init` 会为新目录建 `AGENTS.md` 骨架，并询问是否给 `.tanya/` 建忽略文件（回车即同意），随后可让 AI 读完目录补全。
+- `tanya init` 会为新目录建 `AGENTS.md` 骨架与 `.tanya/.gitignore`（终端里问一句，回车即同意；非交互直接建），建完即退出；再运行 `tanya` 即可开工，可让 AI 读完目录补全。
 
 ## 工具
 

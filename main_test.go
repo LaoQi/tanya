@@ -739,7 +739,7 @@ func TestValidateResumeFlag(t *testing.T) {
 		ok     bool
 	}{
 		{repl.CmdREPL, true, true},
-		{repl.CmdInit, true, true},
+		{repl.CmdInit, true, false},
 		{repl.CmdAsk, true, false},
 		{repl.CmdConfig, true, false},
 		{repl.CmdAttach, true, false},

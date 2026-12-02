@@ -1,3 +1,23 @@
+## 2026-12-02 feat(cli): `tanya init` 改为纯脚手架命令——建完即退出、非交互不再询问
+
+**起因**：外部调用（父代理的 `run_shell`、脚本）没法干净地用 `tanya init`。现场：agent 在 `~/workspace/3DPrint`
+里调 `tanya init < /dev/null` 连挂两次——确认走 `/dev/tty`，而 `/dev/tty` 在无人应答的 `run_shell` 里照样打得开，
+于是卡在 `[Y/n]`；超时被打断时 `.tanya/{sessions,README}` 已建、`AGENTS.md` 还没建（询问排在它前面），留下半成品。
+绕过去要 `printf 'y\n' | timeout 30 script -qec "tanya init" /dev/null`（伪终端 + 预喂输入 + 杀进程），退出码还是 124。
+
+**改法**（`init` 与 `ask`/`config` 同口径，零新增旗标）：
+
+- **建完即退**：`main` 在 `repl.RunInit` 成功后直接 `return`，不再落到 `shell.Resolve`/`agent.New`/`REPL.Run`——不建 run 注册、
+  不开会话、不装信号、不打 banner，退出码即成败。报告末行改为「下一步: 运行 tanya 开始对话」。
+- **询问只认终端**：`repl.RunInit` 先用 `ctty.Probe().StdinTTY` 判定；stdin 不是终端就不问、直接建 `.tanya/.gitignore`
+  （内容仍是 `*`），stdin 是终端时保持原询问（空行/回车默认同意、`n` 拒、EOF 拒）。删除 `MsgInitSkipNoTTY` 与「非交互跳过」语义。
+- **骨架先于忽略文件**：`workspace.InitWorkspace` 顺序改为 sessions → README → AGENTS.md → `.gitignore`，询问被中断也留完整骨架。
+- **`-r` 与 `init` 互斥**：`main.validateResumeFlag` 由「REPL 与 init 允许」收为「仅 REPL」，`FlagResumeMode` 文案补上 `init`。
+- 用法行去掉「随后进入 REPL」，改为「幂等，不改既有文件」。
+
+**验证**：`tanya init </dev/null`（有控制终端、无人应答）→ 全套生成、退出 0、无 REPL；伪终端里答 `n` → 只跳过忽略文件、退出 0；
+二次运行全「已有」；`tanya -r init` 以 1 退出并报互斥；`go build`/`vet`/`test ./...` 与 `make cross` 全绿。
+
 ## 2026-12-01 fix(render_audit): clean-resize-input 的提示符锚点改用不含量估算的固定前缀
 
 `screen_count` 的锚点原为 `~1.8k > /a`，其中 `~1.8k` 是本地估算的上下文 token——它随 system prompt
