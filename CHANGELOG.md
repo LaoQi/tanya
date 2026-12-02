@@ -1,3 +1,15 @@
+## 2026-12-03 chore(deps): battlelab v0.8.2 → v0.9.0（工具契约归 `tools` 门面、`ShellRuntime`）
+
+上游 `9b072c8` 发版为 **v0.9.0**（tag 与 `master` 已推 origin）。本仓已在同批改动里适配完毕，此笔只升
+`go.mod`/`go.sum`。破坏性面：`ToolResult.Meta` 换成 `Output`、`agent.Output`/`Stream`/`Chunk` 与两个常量撤出、
+`Console`/`Lease` 移入 `tools/types`、`tools.Options`/`tools.Shell` 删除；本仓对应落点是 `repl/output_view.go`、
+`readline.Lease` 别名、`main` 的 `ShellRuntime` 装配与 `tools.Standard(rt.Config(), ImageConfig)`。
+
+**升级方式**：`GOFLAGS=-mod=mod GOSUMDB=off GOPROXY=direct go get github.com/LaoQi/battlelab@v0.9.0`
+（新 tag 的 sumdb 记录未缓存），随后 `go mod tidy`。
+
+**验证**（`GOWORK=off` 走发布版）：`go mod verify`、`go build/vet ./...`、`go test ./...` 全绿、`gofmt -l` 干净。
+
 ## 2026-12-03 refactor(main): 工具装配与进程级函数走 `tools` 门面
 
 **改法**：
