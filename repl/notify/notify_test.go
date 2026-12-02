@@ -3,47 +3,42 @@ package notify
 import (
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"github.com/LaoQi/battlelab/tools/shell"
 )
 
-var testShellInv = shell.Invocation{Argv: []string{"/bin/bash", "-c"}, Kind: shell.KindPosix}
+func testQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
-func captureCommand(t *testing.T, inv shell.Invocation, tmpl string) (*Command, *[]string, chan struct{}) {
+func mustCommand(t *testing.T, tmpl string, run func(context.Context, string) error) *Command {
 	t.Helper()
-	c := mustCommand(t, inv, tmpl)
-	var mu sync.Mutex
-	var got []string
-	done := make(chan struct{}, 8)
-	c.run = func(_ context.Context, script string, _ shell.RunOptions) error {
-		mu.Lock()
-		got = append(got, script)
-		mu.Unlock()
-		done <- struct{}{}
-		return nil
-	}
-	return c, &got, done
-}
-
-func mustCommand(t *testing.T, inv shell.Invocation, tmpl string) *Command {
-	t.Helper()
-	c, err := NewCommand(inv, nil, tmpl)
+	c, err := NewCommand(tmpl, run, testQuote)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return c
 }
 
+func captureCommand(t *testing.T, tmpl string) (*Command, *[]string, chan struct{}) {
+	t.Helper()
+	var mu sync.Mutex
+	var got []string
+	done := make(chan struct{}, 8)
+	c := mustCommand(t, tmpl, func(_ context.Context, script string) error {
+		mu.Lock()
+		got = append(got, script)
+		mu.Unlock()
+		done <- struct{}{}
+		return nil
+	})
+	return c, &got, done
+}
+
 func newTestCommand(t *testing.T, tmpl string) (*Command, error) {
 	t.Helper()
-	return NewCommand(testShellInv, nil, tmpl)
+	return NewCommand(tmpl, func(context.Context, string) error { return nil }, testQuote)
 }
 
 func waitNotify(t *testing.T, done chan struct{}) {
@@ -56,7 +51,7 @@ func waitNotify(t *testing.T, done chan struct{}) {
 }
 
 func TestCommandArgv(t *testing.T) {
-	c, got, done := captureCommand(t, testShellInv, "notify-send -a {title} {content}")
+	c, got, done := captureCommand(t, "notify-send -a {title} {content}")
 	c.Notify(Notification{Title: "tanya", Content: "回合失败 · 12.3s", Kind: "failed"})
 	waitNotify(t, done)
 	want := "notify-send -a 'tanya' '回合失败 · 12.3s'"
@@ -66,7 +61,7 @@ func TestCommandArgv(t *testing.T) {
 }
 
 func TestCommandKindPlaceholder(t *testing.T) {
-	c, got, done := captureCommand(t, testShellInv, "hook {kind} {content}")
+	c, got, done := captureCommand(t, "hook {kind} {content}")
 	c.Notify(Notification{Title: "tanya", Content: "run_shell 等待输入", Kind: "input"})
 	waitNotify(t, done)
 	if script := (*got)[0]; script != "hook 'input' 'run_shell 等待输入'" {
@@ -75,16 +70,15 @@ func TestCommandKindPlaceholder(t *testing.T) {
 }
 
 func TestCommandSingleFlight(t *testing.T) {
-	c, _, _ := captureCommand(t, testShellInv, "hook {kind}")
 	entered, release := make(chan struct{}), make(chan struct{})
 	var calls int32
-	c.run = func(context.Context, string, shell.RunOptions) error {
+	c := mustCommand(t, "hook {kind}", func(context.Context, string) error {
 		if atomic.AddInt32(&calls, 1) == 1 {
 			close(entered)
 			<-release
 		}
 		return nil
-	}
+	})
 	c.Notify(Notification{Kind: "done"})
 	<-entered
 	c.Notify(Notification{Kind: "done"})
@@ -105,14 +99,13 @@ func TestCommandSingleFlight(t *testing.T) {
 }
 
 func TestCommandTimeout(t *testing.T) {
-	c, _, _ := captureCommand(t, testShellInv, "hook {kind}")
-	c.timeout = 20 * time.Millisecond
 	seen := make(chan error, 1)
-	c.run = func(ctx context.Context, _ string, _ shell.RunOptions) error {
+	c := mustCommand(t, "hook {kind}", func(ctx context.Context, _ string) error {
 		<-ctx.Done()
 		seen <- ctx.Err()
 		return ctx.Err()
-	}
+	})
+	c.timeout = 20 * time.Millisecond
 	c.Notify(Notification{Kind: "done"})
 	select {
 	case err := <-seen:
@@ -135,69 +128,5 @@ func TestCommandTemplateValidation(t *testing.T) {
 		if _, err := newTestCommand(t, tmpl); err != nil {
 			t.Errorf("合法模板被拒绝 %q: %v", tmpl, err)
 		}
-	}
-}
-
-func TestQuote(t *testing.T) {
-	cases := []struct {
-		kind shell.Kind
-		in   string
-		want string
-	}{
-		{shell.KindPosix, "it's ok", `'it'\''s ok'`},
-		{shell.KindPowerShell, "it's ok", `'it''s ok'`},
-		{shell.KindCmd, `say "hi"`, `"say ""hi"""`},
-	}
-	for _, c := range cases {
-		if got := Quote(c.kind, c.in); got != c.want {
-			t.Errorf("kind %v 引号不符: got %q want %q", c.kind, got, c.want)
-		}
-	}
-}
-
-func TestCommandRunsThroughBuiltinShell(t *testing.T) {
-	inv, err := shell.Resolve(shell.BuiltinShellName)
-	if err != nil {
-		t.Fatalf("解析内置解释器失败: %v", err)
-	}
-	if !inv.Builtin {
-		t.Fatal("shell 配置为 vbash 时应解析为内置解释器")
-	}
-	dir := t.TempDir()
-	c, err := NewCommand(inv, func() shell.RunOptions {
-		return shell.RunOptions{Dir: dir, Env: []string{"PATH=" + os.Getenv("PATH")}}
-	}, "printf 'ran:%s' {kind} > ran.txt")
-	if err != nil {
-		t.Fatal(err)
-	}
-	c.Notify(Notification{Title: "tanya", Content: "x", Kind: "done"})
-	deadline := time.Now().Add(3 * time.Second)
-	for {
-		if b, err := os.ReadFile(filepath.Join(dir, "ran.txt")); err == nil {
-			if strings.TrimSpace(string(b)) != "ran:done" {
-				t.Errorf("内置解释器执行结果不符: %q", b)
-			}
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("通知命令未在 3s 内经内置解释器执行")
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-}
-
-func TestCommandBuiltinNeedsNoHostShell(t *testing.T) {
-	inv, err := shell.Resolve(shell.BuiltinShellName)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(inv.Argv) != 0 {
-		t.Fatalf("内置解释器不应回落宿主 argv: %q", inv.Argv)
-	}
-	c, got, done := captureCommand(t, inv, "hook {kind}")
-	c.Notify(Notification{Kind: "input"})
-	waitNotify(t, done)
-	if (*got)[0] != "hook 'input'" {
-		t.Errorf("render 不符: %q", (*got)[0])
 	}
 }

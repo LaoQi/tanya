@@ -5,11 +5,8 @@ package notify
 import (
 	"context"
 	"fmt"
-	"io"
 	"strings"
 	"time"
-
-	"github.com/LaoQi/battlelab/tools/shell"
 )
 
 // Notification 是通知载荷的成品形态：已清洗为单行、已截断，由触发方（repl）生成、
@@ -27,30 +24,27 @@ const (
 
 var notifyPlaceholders = []string{"{title}", "{content}", "{kind}"}
 
-// Command 按配置调用外部程序：异步、单飞（上一次未结束就丢弃本次）、固定超时、stdio 接空设备、失败静默。
-// 命令经与 run_shell 同一个 shell 执行——shell 配置为内置解释器时同样进解释器，不回落系统 shell。
+// Command 按配置调用外部程序：异步、单飞（上一次未结束就丢弃本次）、固定超时、失败静默。
+// 执行入口与引号规则由调用方注入——命令经与 run_shell 同一个 shell 跑，本包不认任何 shell 类型。
 type Command struct {
-	inv     shell.Invocation
-	opts    func() shell.RunOptions
-	kind    shell.Kind
 	tmpl    string
 	timeout time.Duration
-	run     func(context.Context, string, shell.RunOptions) error
+	run     func(context.Context, string) error
+	quote   func(string) string
 	sem     chan struct{}
 }
 
 // NewCommand 校验模板（未知占位符、花括号不配对、占位符紧邻引号）后构造通知行为。
-func NewCommand(inv shell.Invocation, opts func() shell.RunOptions, tmpl string) (*Command, error) {
+// run 负责实际执行（工作目录、环境与 stdio 由注入方决定），quote 按目标 shell 的规则把占位符值包成字面量。
+func NewCommand(tmpl string, run func(context.Context, string) error, quote func(string) string) (*Command, error) {
 	if err := ValidateTemplate(tmpl); err != nil {
 		return nil, err
 	}
 	return &Command{
-		inv:     inv,
-		opts:    opts,
-		kind:    inv.Kind,
 		tmpl:    tmpl,
 		timeout: NotifyCmdTimeout,
-		run:     func(ctx context.Context, script string, o shell.RunOptions) error { return inv.Run(ctx, script, o) },
+		run:     run,
+		quote:   quote,
 		sem:     make(chan struct{}, 1),
 	}, nil
 }
@@ -66,40 +60,17 @@ func (c *Command) Notify(n Notification) {
 		defer func() { <-c.sem }()
 		ctx, cancel := context.WithTimeout(context.Background(), c.timeout)
 		defer cancel()
-		_ = c.run(ctx, script, c.stdio())
+		_ = c.run(ctx, script)
 	}()
 }
 
-func (c *Command) stdio() shell.RunOptions {
-	var opts shell.RunOptions
-	if c.opts != nil {
-		opts = c.opts()
-	}
-	opts.Stdin = nil
-	opts.Stdout = io.Discard
-	opts.Stderr = io.Discard
-	return opts
-}
-
-// Render 单趟替换占位符：替换值按目标 shell 的引号规则包成字面量（值自带引号，配置里不必也不该再加）。
+// Render 单趟替换占位符：替换值按注入的引号规则包成字面量（值自带引号，配置里不必也不该再加）。
 func (c *Command) Render(n Notification) string {
-	q := func(s string) string { return Quote(c.kind, s) }
 	return strings.NewReplacer(
-		"{title}", q(n.Title),
-		"{content}", q(n.Content),
-		"{kind}", q(n.Kind),
+		"{title}", c.quote(n.Title),
+		"{content}", c.quote(n.Content),
+		"{kind}", c.quote(n.Kind),
 	).Replace(c.tmpl)
-}
-
-func Quote(kind shell.Kind, s string) string {
-	switch kind {
-	case shell.KindPowerShell:
-		return "'" + strings.ReplaceAll(s, "'", "''") + "'"
-	case shell.KindCmd:
-		return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
-	default:
-		return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-	}
 }
 
 func ValidateTemplate(tmpl string) error {

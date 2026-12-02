@@ -1,3 +1,25 @@
+## 2026-12-02 refactor(notify): 外部通知程序改注入执行入口与引号规则，`repl` 不再依赖 `tools/shell`
+
+**问题**：`repl/notify.Command` 直接持有 `shell.Invocation`/`shell.RunOptions`/`shell.Kind`，于是 `repl` 的生产代码
+依赖 `tools/shell`——`AGENTS.md` 里「`repl` 不导入任何 `tools/*`」那条早已名不副实。它实际只用两件事：
+「跑一条脚本」和「按目标 shell 包引号」。
+
+**改法**：
+- `notify.NewCommand(tmpl, run, quote)`：`run(context.Context, string) error` 与 `quote(string) string` 由 `main` 注入；
+  `Command` 的 `inv`/`opts`/`kind` 字段与 `stdio()`（把 `RunOptions` 的 stdio 置空）一并删除，`Render` 用注入的 `quote`
+- `main`：新增 `notifyRunner`（取 `RunOptions{Dir, Home, Env, Fence}` 后把 stdio 接空设备），引号传 `inv.Quote`
+  （battlelab 同日新增）；`shell.Resolve`/`RunOptions`/`Kind` 从此只出现在 `main`
+- 两个「经内置解释器真跑」的用例迁 `tests/notify_e2e_test.go`——它们验的是 `main` 的接线，留在 `notify` 里名不正
+  （代价：随 `tests` 包的 `//go:build linux`，这两个用例不再覆盖 darwin/windows）；`notify` 自有测试改为构造期注入闭包
+- 文档：`AGENTS.md` 的「`repl` 不导入任何 `tools/*`」与两处「`cli` 与 `repl` 互不 import」补上「生产代码」限定，
+  `docs/design.md`《终端通知》记注入契约
+
+**结果**：`go list -deps ./repl` 只剩 `agent`/`ctty`/`tools/types`（后者经 `agent` 传递），不再含 `tools/shell`；
+`repl/notify` 对 battlelab 的依赖为 0。
+
+**验证**：`gofmt -l` 干净、`go build/vet ./...`、`go test ./...` 全绿、`make build` + `render_audit` 19 项 PASS
+（渲染未动、逐字节不变）；battlelab 侧 `make cross` OK；ivan 源码零改动、build/vet/test 全绿。
+
 ## 2026-12-02 refactor(views): run_shell 视图改读 `agent.Output`，不再依赖 `tools/shell`
 
 **起因**：battlelab 把 `ToolResult.Meta any` 换成类型化的 `Output`（见 battlelab 同日 CHANGELOG），

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	_ "embed"
 	"errors"
 	"flag"
@@ -486,6 +487,17 @@ func notifyRunOptions(workspace func() string, home string, fence *vbash.Fence) 
 	}
 }
 
+// notifyRunner 把通知脚本交给与 run_shell 同一个 shell 执行：stdio 接空设备，不借用终端。
+func notifyRunner(inv shell.Invocation, opts func() shell.RunOptions) func(context.Context, string) error {
+	return func(ctx context.Context, script string) error {
+		o := opts()
+		o.Stdin = nil
+		o.Stdout = io.Discard
+		o.Stderr = io.Discard
+		return inv.Run(ctx, script, o)
+	}
+}
+
 // buildNotifier 按配置组装通知行为（bell / OSC 9 / 外部程序，各自独立开关），全关时为 nil。
 func buildNotifier(ui config.UI, inv shell.Invocation, run func() shell.RunOptions) (repl.Notifier, error) {
 	var list []repl.Notifier
@@ -496,7 +508,7 @@ func buildNotifier(ui config.UI, inv shell.Invocation, run func() shell.RunOptio
 		list = append(list, repl.OSCNotifier())
 	}
 	if ui.NotifyCmd != "" {
-		n, err := notify.NewCommand(inv, run, ui.NotifyCmd)
+		n, err := notify.NewCommand(ui.NotifyCmd, notifyRunner(inv, run), inv.Quote)
 		if err != nil {
 			return nil, err
 		}
