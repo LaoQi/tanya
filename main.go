@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -214,7 +213,7 @@ func main() {
 		ShellOverride: cfg.Shell,
 		Home:          home,
 		Workspace:     func() string { return a.Workspace() },
-		Console:       consoleForShell{con},
+		Console:       con,
 		Environ:       os.Environ,
 		Fence:         fence,
 		ImageMaxBytes: cfg.ImageMaxBytes,
@@ -526,22 +525,4 @@ func rootRefusal() error {
 func exitNow(code int) {
 	ctty.RestoreUTF8()
 	os.Exit(code)
-}
-
-type consoleForShell struct{ con readline.Console }
-
-func (c consoleForShell) LendStdin() (shell.Lease, error) {
-	l, err := c.con.LendStdin()
-	if l == nil {
-		return nil, err
-	}
-	return l.(shell.Lease), err
-}
-
-func (c consoleForShell) LendFull(cmd *exec.Cmd, capture io.Writer) (shell.Lease, error) {
-	l, err := c.con.LendFull(cmd, capture)
-	if l == nil {
-		return nil, err
-	}
-	return l.(shell.Lease), err
 }

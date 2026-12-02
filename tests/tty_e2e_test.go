@@ -8,7 +8,6 @@ package tests
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,26 +23,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// rlConsole 把 readline.Console 适配成 shell.Console（方法签名相同、返回值需转型）。
-type rlConsole struct{ con readline.Console }
-
-func (c rlConsole) LendStdin() (shell.Lease, error) {
-	l, err := c.con.LendStdin()
-	if l == nil {
-		return nil, err
-	}
-	return l.(shell.Lease), err
-}
-
-func (c rlConsole) LendFull(cmd *exec.Cmd, capture io.Writer) (shell.Lease, error) {
-	l, err := c.con.LendFull(cmd, capture)
-	if l == nil {
-		return nil, err
-	}
-	return l.(shell.Lease), err
-}
-
-func realTTYTool(t *testing.T, c shell.Console) *shell.Tool {
+func realTTYTool(t *testing.T, c tools.Console) *shell.Tool {
 	t.Helper()
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -60,7 +40,7 @@ func realTTYTool(t *testing.T, c shell.Console) *shell.Tool {
 	return tool
 }
 
-func runArgs(t *testing.T, c shell.Console, args map[string]any) *tools.Output {
+func runArgs(t *testing.T, c tools.Console, args map[string]any) *tools.Output {
 	t.Helper()
 	raw, err := json.Marshal(args)
 	if err != nil {
@@ -74,7 +54,7 @@ func runArgs(t *testing.T, c shell.Console, args map[string]any) *tools.Output {
 	return r
 }
 
-func newReadlineConsole() shell.Console { return rlConsole{readline.NewConsole()} }
+func newReadlineConsole() tools.Console { return readline.NewConsole() }
 
 func stdoutOf(r *tools.Output) string {
 	var b strings.Builder

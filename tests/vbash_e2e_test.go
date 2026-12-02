@@ -15,7 +15,7 @@ import (
 )
 
 // vbashTTYTool 装配 shell: vbash 的 Tool：解释器在进程内执行，终端仍由 readline 借出。
-func vbashTTYTool(t *testing.T, c shell.Console) *shell.Tool {
+func vbashTTYTool(t *testing.T, c tools.Console) *shell.Tool {
 	t.Helper()
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -39,7 +39,7 @@ func vbashTTYTool(t *testing.T, c shell.Console) *shell.Tool {
 	return tool
 }
 
-func runVbashArgs(t *testing.T, c shell.Console, args map[string]any) *tools.Output {
+func runVbashArgs(t *testing.T, c tools.Console, args map[string]any) *tools.Output {
 	t.Helper()
 	raw, err := json.Marshal(args)
 	if err != nil {

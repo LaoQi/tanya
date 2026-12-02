@@ -30,7 +30,7 @@ type View struct {
 
 // ToolView 是一个工具自带的标题与参数区：Args 返回 ok=false 表示「本视图不处理参数，走通用回落」。
 // Title 非空时顶替工具名作为标题显示名（如 run_shell 显示为实际 shell 名 + `$`）。
-// 结果区不在视图里：工具结果只有「结构化事实（Output）」与「纯文本（Text）」两种形态，渲染统一（见 repl/outputview.go）。
+// 结果区不在视图里：工具结果只有「结构化事实（Output）」与「纯文本（Text）」两种形态，渲染统一（见 repl/output_view.go）。
 type ToolView struct {
 	Title string
 	Args  func(argsJSON string, width int) (ArgsView, bool)

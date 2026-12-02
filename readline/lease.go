@@ -2,12 +2,11 @@ package readline
 
 import (
 	"os"
+
+	"github.com/LaoQi/battlelab/tools"
 )
 
-type Lease interface {
-	Stdin() *os.File
-	Release()
-}
+type Lease = tools.Lease
 
 type stdinLease struct {
 	f       *os.File

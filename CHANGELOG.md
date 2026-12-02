@@ -1,3 +1,19 @@
+## 2026-12-03 refactor(readline,main,repl): 终端所有权契约走 `tools`，删掉跨包适配器
+
+**起因**：`Console`/`Lease` 契约在 battlelab 同日移入 `tools/types`（工具契约出口在 `tools`）。本仓的 `readline.Lease`
+原先与 `shell.Lease` 只是方法集相同的两个不同接口，因此必须靠 `main` 的 `consoleForShell` + 两次类型断言跨包转换；
+契约同源之后这层转换没有存在理由。
+
+**改法**：
+- `readline/lease.go`：`Lease` 改 `= tools.Lease`，`Console` 的方法签名随之逐字匹配；
+- `main.go`：删 `consoleForShell` 与两处断言，`tools.Standard` 直接收 `readline.NewConsole()`；
+- `main_test.go`：删适配器专属用例及只服务于它的 `fakeConsole`/`fakeLease`；
+- `tests/tty_e2e_test.go`、`tests/vbash_e2e_test.go`：删 `rlConsole` 适配器，契约参数改 `tools.Console`；
+- 文件名按下划线分词：`repl/outputview.go` → `repl/output_view.go`、`repl/shellview.go` → `repl/shell_view.go`（含测试）。
+
+**验证**：`gofmt -l` 干净、`go build/vet ./...`、`go test ./...` 全绿、`make cross`（darwin/windows）OK、
+`make build && python3 scripts/render_audit.py` 19 项 PASS（工具块渲染逐字节不变）。
+
 ## 2026-12-03 refactor(repl,config): 工具结果类型改从 `tools` 取
 
 **起因**：battlelab 同日改动把工具契约的出口收到 `tools`，`agent` 不再导出 `Output`/`Stream`/`Chunk` 与两个常量。
