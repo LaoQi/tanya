@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/LaoQi/battlelab/agent"
+	"github.com/LaoQi/tanya/texts"
 )
 
 func firstToken(line string) string {
@@ -62,13 +63,13 @@ func ParseArchiveArg(arg string, defaultKeep int) (agent.ArchiveOptions, error) 
 	case archiveCountArg.MatchString(arg):
 		n, err := strconv.Atoi(arg)
 		if err != nil {
-			return agent.ArchiveOptions{}, fmt.Errorf(MsgArchiveBadArg, arg)
+			return agent.ArchiveOptions{}, fmt.Errorf(texts.MsgArchiveBadArg, arg)
 		}
 		return agent.ArchiveOptions{Keep: n}, nil
 	}
 	d, ok := parseArchiveDuration(arg)
 	if !ok || d <= 0 {
-		return agent.ArchiveOptions{}, fmt.Errorf(MsgArchiveBadArg, arg)
+		return agent.ArchiveOptions{}, fmt.Errorf(texts.MsgArchiveBadArg, arg)
 	}
 	return agent.ArchiveOptions{OlderThan: d}, nil
 }

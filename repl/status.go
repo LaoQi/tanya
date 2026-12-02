@@ -8,6 +8,7 @@ import (
 	"github.com/LaoQi/tanya/render/style"
 	"github.com/LaoQi/tanya/render/term"
 	"github.com/LaoQi/tanya/render/theme"
+	"github.com/LaoQi/tanya/texts"
 )
 
 const (
@@ -50,11 +51,11 @@ func statusColor(kind statusKind, sem theme.Semantics) style.Style {
 func statusLabel(kind statusKind) string {
 	switch kind {
 	case statusThinking:
-		return MsgStatusThinking
+		return texts.MsgStatusThinking
 	case statusToolRunning:
-		return MsgStatusRunning
+		return texts.MsgStatusRunning
 	default:
-		return MsgStatusWaiting
+		return texts.MsgStatusWaiting
 	}
 }
 

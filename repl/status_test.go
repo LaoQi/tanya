@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/LaoQi/tanya/render/term"
+	"github.com/LaoQi/tanya/texts"
 )
 
 var sgrSeq = regexp.MustCompile(`\x1b\[[0-9;]*m`)
@@ -53,11 +54,11 @@ func TestStatusLineNoCursorControl(t *testing.T) {
 			assertNoCursorControl(t, statusLine(kind, sem, ttyRich(), sec))
 		}
 	}
-	if got := term.Strip(statusLine(statusWaiting, sem, ttyRich(), 0)); got != MsgStatusWaiting+" 0s " {
-		t.Errorf("等待行 = %q, want %q", got, MsgStatusWaiting+" 0s ")
+	if got := term.Strip(statusLine(statusWaiting, sem, ttyRich(), 0)); got != texts.MsgStatusWaiting+" 0s " {
+		t.Errorf("等待行 = %q, want %q", got, texts.MsgStatusWaiting+" 0s ")
 	}
-	if got := term.Strip(statusLine(statusToolRunning, sem, ttyRich(), 70)); got != MsgStatusRunning+" 1m10s " {
-		t.Errorf("执行行 = %q, want %q", got, MsgStatusRunning+" 1m10s ")
+	if got := term.Strip(statusLine(statusToolRunning, sem, ttyRich(), 70)); got != texts.MsgStatusRunning+" 1m10s " {
+		t.Errorf("执行行 = %q, want %q", got, texts.MsgStatusRunning+" 1m10s ")
 	}
 }
 
@@ -93,7 +94,7 @@ func TestHeartbeatLineStructure(t *testing.T) {
 	}
 	for i, line := range lines {
 		plain := term.Strip(line)
-		head := MsgStatusWaiting + " " + statusSeconds(i*h.span) + " "
+		head := texts.MsgStatusWaiting + " " + statusSeconds(i*h.span) + " "
 		if !strings.HasPrefix(plain, head) {
 			t.Errorf("第 %d 行前缀 = %q, want %q", i, plain, head)
 			continue
@@ -127,8 +128,8 @@ func TestHeartbeatSecondsFromClock(t *testing.T) {
 		if i >= len(lines) {
 			t.Fatalf("行数不足: %q", buf.String())
 		}
-		if got := term.Strip(lines[i]); !strings.HasPrefix(got, MsgStatusWaiting+" "+want+" ") {
-			t.Errorf("第 %d 行 = %q, want 前缀 %q", i, got, MsgStatusWaiting+" "+want)
+		if got := term.Strip(lines[i]); !strings.HasPrefix(got, texts.MsgStatusWaiting+" "+want+" ") {
+			t.Errorf("第 %d 行 = %q, want 前缀 %q", i, got, texts.MsgStatusWaiting+" "+want)
 		}
 	}
 }
@@ -143,8 +144,8 @@ func TestHeartbeatDotSharesLabelColor(t *testing.T) {
 		text string
 		dot  string
 	}{
-		{statusWaiting, sem.Warn.With(prof).Sprint(MsgStatusWaiting + " 0s"), sem.Warn.With(prof).Sprint(".")},
-		{statusToolRunning, sem.Run.With(prof).Sprint(MsgStatusRunning + " 0s"), sem.Run.With(prof).Sprint(".")},
+		{statusWaiting, sem.Warn.With(prof).Sprint(texts.MsgStatusWaiting + " 0s"), sem.Warn.With(prof).Sprint(".")},
+		{statusToolRunning, sem.Run.With(prof).Sprint(texts.MsgStatusRunning + " 0s"), sem.Run.With(prof).Sprint(".")},
 	} {
 		var buf syncBuf
 		h := newHeartbeat(newOutput(&buf, allVisible()), sem, prof)
@@ -179,11 +180,11 @@ func TestHeartbeatSetPhase(t *testing.T) {
 	}
 
 	h.start(statusWaiting, true)
-	if got := term.Strip(buf.String()); got != MsgStatusWaiting+" 0s " {
+	if got := term.Strip(buf.String()); got != texts.MsgStatusWaiting+" 0s " {
 		t.Fatalf("起始行 = %q", got)
 	}
 	h.setPhase(statusThinking)
-	want := MsgStatusWaiting + " 0s \n" + MsgStatusThinking + " 3s "
+	want := texts.MsgStatusWaiting + " 0s \n" + texts.MsgStatusThinking + " 3s "
 	if got := term.Strip(buf.String()); got != want {
 		t.Errorf("换相位 = 收尾旧行 + 新前缀开新行且秒数延续\n got %q\nwant %q", got, want)
 	}
@@ -215,7 +216,7 @@ func TestHeartbeatRestartStartsFreshLine(t *testing.T) {
 	waitUntil(t, "出现点", func() bool { return strings.Contains(term.Strip(buf.String()), ".") })
 	h.start(statusToolRunning, true)
 	waitUntil(t, "执行行出现", func() bool {
-		return strings.Contains(term.Strip(buf.String()), "\n"+MsgStatusRunning+" 0s")
+		return strings.Contains(term.Strip(buf.String()), "\n"+texts.MsgStatusRunning+" 0s")
 	})
 	h.stop()
 	got := term.Strip(buf.String())
@@ -224,7 +225,7 @@ func TestHeartbeatRestartStartsFreshLine(t *testing.T) {
 		t.Fatalf("停止应补换行: %q", got)
 	}
 	for _, line := range strings.Split(strings.TrimSuffix(got, "\n"), "\n") {
-		if !strings.HasPrefix(line, MsgStatusWaiting+" ") && !strings.HasPrefix(line, MsgStatusRunning+" ") {
+		if !strings.HasPrefix(line, texts.MsgStatusWaiting+" ") && !strings.HasPrefix(line, texts.MsgStatusRunning+" ") {
 			t.Errorf("换行后必须是行首前缀: %q", line)
 		}
 	}

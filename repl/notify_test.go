@@ -9,6 +9,7 @@ import (
 
 	"github.com/LaoQi/tanya/notify"
 	"github.com/LaoQi/tanya/render/term"
+	"github.com/LaoQi/tanya/texts"
 )
 
 type fakeNotifier struct{ got []notify.Notification }
@@ -160,7 +161,7 @@ func TestNotifyPayloadTruncated(t *testing.T) {
 	if len(*got) != 1 {
 		t.Fatalf("应写入一条: %+v", *got)
 	}
-	body := strings.TrimPrefix((*got)[0], NotifyTitle+": ")
+	body := strings.TrimPrefix((*got)[0], texts.NotifyTitle+": ")
 	if w := term.Width(body); w > notifyContentMax {
 		t.Errorf("内容应截断到 %d 列内，实际 %d: %q", notifyContentMax, w, body)
 	}
@@ -180,7 +181,7 @@ func TestNotifyOSCViaREPL(t *testing.T) {
 	if len(*got) != 2 {
 		t.Fatalf("回合结束与等待输入各一条: %+v", *got)
 	}
-	if !strings.HasPrefix((*got)[0], NotifyTitle+": 回合结束 · ") || (*got)[1] != "tanya: run_shell 等待输入" {
+	if !strings.HasPrefix((*got)[0], texts.NotifyTitle+": 回合结束 · ") || (*got)[1] != "tanya: run_shell 等待输入" {
 		t.Errorf("OSC 载荷不符: %+v", *got)
 	}
 }

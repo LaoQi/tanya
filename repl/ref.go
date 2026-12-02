@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/LaoQi/tanya/render/term"
+	"github.com/LaoQi/tanya/texts"
 )
 
 type RefOptions struct {
@@ -38,9 +39,9 @@ func refsText(refs []Ref) string {
 	}
 	parts := make([]string, 0, len(refs))
 	for _, ref := range refs {
-		parts = append(parts, fmt.Sprintf(MsgRefItemFmt, term.OneLine(ref.Name), formatBytes(ref.Size)))
+		parts = append(parts, fmt.Sprintf(texts.MsgRefItemFmt, term.OneLine(ref.Name), formatBytes(ref.Size)))
 	}
-	return fmt.Sprintf(MsgRefListFmt, strings.Join(parts, MsgRefSep))
+	return fmt.Sprintf(texts.MsgRefListFmt, strings.Join(parts, texts.MsgRefSep))
 }
 
 func refTokens(line string, opt RefOptions) []string {

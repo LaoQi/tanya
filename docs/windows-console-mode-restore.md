@@ -202,7 +202,7 @@ go test -race ./...        # 在 Linux/macOS 开发机上跑 posix 回归
 本机（Windows，HEAD `401237b`，工作区干净）全量结果：31 例失败（`agent` 20 / `repl` 11），`ctty` / `readline` / `render/*` 全绿。归类：
 
 1. **测试隔离在 Windows 失效**：`agent` 的 `TestMain` 隔离 HOME，而 Windows 上配置目录解析走 `USERPROFILE`，`agent_test.go` 的 prompt 用例读到真实用户 `~/.config/tanya/AGENTS.md`（3 例）。
-2. **断言写死 posix 路径/分隔符**：`shortPath`、`TestHomePath`、`initflow` 报告、`shelltool` 的 `/tmp`（约 10 例）。
+2. **断言写死 posix 路径/分隔符**：`shortPath`、`TestHomePath`、`init` 报告、`shelltool` 的 `/tmp`（约 10 例）。
 3. **用例本身是 bash 语法**：`echo x >&2`、`exec -a name sleep 30 & wait`（PowerShell 下直接语法错误）。
 4. **断言依赖 posix 输出格式**：`Get-ChildItem` 表格输出、注入只含 bash 的 Programs 清单。
 5. **依赖 Linux PTY 桥接与信号退出码 130**：`bridge_linux` only（3 例）。

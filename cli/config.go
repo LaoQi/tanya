@@ -1,13 +1,13 @@
-package repl
+package cli
 
 import "strings"
 
-func RunConfig(st *streams, text string) {
+func RunConfig(out Out, text string) {
 	if text == "" {
 		return
 	}
 	if !strings.HasSuffix(text, "\n") {
 		text += "\n"
 	}
-	st.Print(text)
+	out.Print(text)
 }

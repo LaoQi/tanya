@@ -11,6 +11,7 @@ import (
 
 	"github.com/LaoQi/battlelab/agent"
 	"github.com/LaoQi/battlelab/tools/shell"
+	"github.com/LaoQi/tanya/texts"
 )
 
 func TestStreamsInjectWriter(t *testing.T) {
@@ -128,7 +129,7 @@ func TestOutputAtomicNoInterleave(t *testing.T) {
 	if pairs == 0 {
 		t.Fatal("未产生写入")
 	}
-	if !strings.Contains(got, MsgStatusWaiting) {
+	if !strings.Contains(got, texts.MsgStatusWaiting) {
 		t.Error("并发场景下未出现状态行，断言无意义")
 	}
 	if n := strings.Count(got, "<<A>><<B>>"); n != pairs {

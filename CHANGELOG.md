@@ -1,3 +1,133 @@
+## 2026-12-02 refactor(cli): `init` 子命令的文件与符号改名——`initworkspace`→`scaffold`、`initflow`→`init`
+
+**起因**：`initworkspace` 是 `workspace/` 包一脉留下的名字，早已不表示内容（该文件只建
+`.tanya/{sessions,README,.gitignore}` 与 `AGENTS.md` 骨架）；`initflow` 同属一族的含混命名。命名改为按职责取词。
+
+**改法**：
+
+- `cli/initworkspace.go` → `cli/scaffold.go`：`initWorkspace`→`scaffoldWorkspace`、`initOptions`/`initReport`/
+  `initEntry`/`initAction` → `scaffoldOptions`/`scaffoldReport`/`scaffoldEntry`/`scaffoldAction`、
+  `initCreated`/`initExists`/`initSkipped` → `scaffoldCreated`/`scaffoldExists`/`scaffoldSkipped`、
+  `initIgnore`→`scaffoldIgnore`；`ensureInitDir`/`ensureInitFile` 保留（动词式，文件名已够短）
+- `cli/initflow.go` → `cli/init.go`：`init` 子命令的交互与报告，与 `scaffold.go` 的「创建」分工不变
+- 测试随迁：`initworkspace_test.go`→`scaffold_test.go`、`initflow_test.go`→`init_test.go`，
+  夹具 `initEntryOf`→`scaffoldEntryOf`
+- 文档：`docs/design.md`《init 模式》标题与符号、`docs/windows-console-mode-restore.md` 的 `initflow` 泛称同步；
+  上方 `texts`/`cli` 两条条目里的文件名一并更正为现名
+
+**验证**：`gofmt -l` 干净、`go build ./...`、`go vet ./...`、`go test ./...` 全绿、`make cross` 两平台 OK；
+真机 `make build` 后 `tanya init`（临时目录四项全建、退出 0）、`tanya help init`、`tanya config`、`tanya attach --list`
+输出与改前一致，临时目录已清理。
+
+## 2026-12-02 refactor(cli): `procarg` 并入 `cli`——`-C` 的选项名与 argv 注入归一处
+
+**起因**：`procarg`（31 行）只服务 `-C` 一个参数，消费者只有 `cli/flags.go`（登记选项）与 `main`（重注入），
+无 `repl` 消费者、无跨仓复用（`ivan`/`battlelab` 不 import tanya 任何包）。按《CLI 分层》的判据——单消费者小机制包
+并入其唯一消费者——它归 `cli`。
+
+**改法**：
+
+- `cli/reinject_linux.go` / `cli/reinject_stub.go`：`Reinject` 原样迁入，平台分片白名单不变
+- `cli/flags.go`：新增 `WorkspaceFlag = "C"` / `WorkspaceLongFlag = "workspace"`，`RegisterFlags` 用它登记
+  `-C`/`--workspace`（原来长名是字面量 `"workspace"`，现与短名共用一份定义）
+- `main.go`/`main_test.go`/`cli/flags_test.go`：`procarg.Flag`/`procarg.LongFlag`/`procarg.Reinject` →
+  `cli.WorkspaceFlag`/`cli.WorkspaceLongFlag`/`cli.Reinject`
+- 删除顶层包 `procarg/`，顶层包 11 → 10
+- 约束改写：`AGENTS.md`「平台代码收敛在 `procarg` 分片」→「收敛在 `cli` 的 reinject 分片」；结构段删 `procarg/` 行、
+  `cli/` 行补 `-C` 注入；`docs/design.md`《`-C <目录>` 与进程可见性》同步标题、路径与符号
+
+**验证**：`gofmt -l` 干净、`go build ./...`、`go vet ./...`、`go test ./...` 全绿、`make cross`（darwin/windows）OK；
+真机 `make build` 后 `ps -eo pid,args` 可见 `tanya -C /tmp/kirov-probe`（注入生效、pid 不变）、`-v`/`help`/`help options`/
+`config`/`attach --list` 输出与改前一致，临时目录已清理。
+
+## 2026-12-02 refactor(cli): `main` 的 CLI 执行体收编进 `cli`——main 只剩入口与装配
+
+**起因**：`main.go` 1007 行里约 470 行是 CLI 执行体（attach 发现/接管/渲染、`-r` 恢复流程、flag 表与用法），
+与 REPL 装配交织；步骤 1 抽出 `cli` 后，这些函数的归属已无歧义。
+
+**改法**：
+
+- `cli/flags.go`：`Flags`/`RegisterFlags`（原 `cliFlags`/`registerFlags`）、`usageRows`/`WriteUsage`/`WriteUsageRows`
+- `cli/help.go`：`PrintHelp`（`help`、`help options`、未知子命令）
+- `cli/attach.go`：`RunAttach`（原 `runAttach`）、`takeOver`/`attachRefused`、列表/清理渲染、`AttachOps`（原 `attachOps`，
+  构造用 `NewAttachOps`）；诊断日志改为显式 `warn func(source, msg string)` 注入（`main` 传 `appLog.Warn`，nil 安全）
+- `cli/resume.go` 追加 `ValidateResumeFlag`/`ResumeSession`
+- `main.go` 1007 → 537 行：删除上述实现，只留入口、崩溃/日志基建、`-C` 重注入、配置与主题装配、REPL/ask 启动与退出码；
+  `flag.Usage` 指向 `cli.WriteUsage`，`agent.WithAttachOps` 用 `cli.NewAttachOps`
+- 测试迁移：usage/flag 用例 → `cli/flags_test.go`；attach 选择/prune/接管进度 → `cli/attach_test.go`；`-r` 用例 →
+  `cli/resume_test.go`；`main_test.go` 保留配置示例、applyModel、rootRefusal、env golden、console 适配、applyWorkspace、
+  lookupFlag 与重注入
+
+**验证**：`gofmt -l` 干净、`go vet ./...`、`go test ./...` 全绿、`make cross` OK；真机 `init`/`config`/`help`/`help options`/
+`attach --list`/`-v`/未知 flag 输出与改前一致。
+
+## 2026-12-02 refactor(cli): 抽 `cli` 包承接一次性子命令——`repl` 回归循环/渲染/接管
+
+**起因**：`repl` 里长期寄居着一批「不进 REPL 的一次性子命令」：`command.go`（Cmd/参数解析）、`usage.go`、
+`configflow.go`、`initflow.go`+`initworkspace.go`（后两者现已改名为 `init.go`/`scaffold.go`）、`resume.go`。它们在 repl 内部**零消费者**、只被 `main` 调用，
+却因为要 `streams`/`theme` 而住在 repl，`main` 与 repl 因此互相牵扯。
+
+**改法**：
+
+- 新增 `cli/`：`command.go`（`Cmd`/`ParseCommand`/`AttachArgs`/`ParseAttachArgs` 原样迁入）、`config.go`（`RunConfig`）、
+  `init.go`+`scaffold.go`（原 `initflow.go`/`initworkspace.go`：`RunInit` 与工作区创建，逻辑零改动）、`resume.go`（`PickLast`/`SessionHolders`）；
+  新增 `cli.Out` 窄接口（只有一个 `Print(string)`），`*repl.streams` 隐式满足，`streams`/`Kind` 零搬动
+- `repl` 删除上述五个文件，**不再认识任何子命令**；`cli` 与 `repl` 互不 import（`go list -deps` 双向验证）
+- `main`：`printer` 接口换成 `cli.Out`，`repl.RunInit`/`RunConfig`/`ParseCommand`/`Cmd*`/`ParseAttachArgs`/`AttachArgs`/
+  `PickLast`/`SessionHolders` 改引用 `cli`；`main_test` 同步
+- `texts` 补 `HomePath`（原 `repl.homePath`，`init` 报告与 REPL 的 `~` 归约共用），`repl/farewell.go` 删除本地实现改引用
+- 测试随迁 `cli/`：`command_test`/`config_test`/`attach_args_test`/`init_test`/`scaffold_test`/`resume_test`
+  的纯函数用例；`repl/resume_test.go` 保留 `-r` 的接线用例（引用 `texts.Welcome`）。`init_test` 用 `captureOut`
+  替代 `streams`，`sem` 直接由 `theme.Lookup("default")`+`theme.Apply` 构造，测试不再依赖 repl 夹具
+- 文档：`AGENTS.md` 结构加 `cli/`、新增《CLI 分层》约束；`docs/design.md` 架构树与《init 模式》《config 子命令》
+  《-r/--resume》路径与符号同步
+
+**验证**：`gofmt -l` 干净、`go vet ./...`、`go test ./...`（新增 `cli` 包）全绿、`make cross` 两平台 OK；
+`go list -deps ./repl` 无 `cli`、`go list -deps ./cli` 无 `repl`；真机 `tanya init`（临时目录全套生成、退出 0）、
+`tanya config`、`tanya help options`、`tanya attach --list` 输出与改前一致。
+
+## 2026-12-02 refactor(texts): 用户可见文案抽成叶子包 `texts`——repl/main 不再为字符串互相依赖
+
+**起因**：`repl/messages.go`（301 行）与 `repl/usage.go`（86 行）里的文案被 `main`、`repl` 与后续要拆出的 `cli` 同时消费：
+`main` 为 `Flag*`/`MsgAttach*` 不得不 import repl，`streams` 为 `MsgErrLineFmt` 与 messages 互相引用，文案成了包间依赖的来源。
+
+**改法**：
+
+- 新增 `texts/`（**运行时零内部依赖的叶子包**）：`texts/texts.go`（原 `repl/messages.go` 全部常量，`helpText`→`HelpText`、
+  `reasonRuleLeft/Right`→`ReasonRuleLeft/Right`）、`texts/usage.go`（原 `repl/usage.go`：`UsageHead`/`HelpHead`/`HelpOptionsHead`/
+  help 五页/`HelpPage`）、`texts/welcome.go`（`Welcome(version, buildTime)` 纯函数，替代依赖包级变量的 `welcomeText`）
+- 版本状态仍留 `repl`（新增 `repl/version.go` 的 `Version`/`BuildTime`），欢迎屏由 `repl` 调
+  `texts.Welcome(repl.Version, repl.BuildTime)` 拼接
+- `repl`/`main`/`main_test` 的全部文案引用改 `texts.*`；`repl/messages.go` 与 `repl/usage.go` 删除
+- 测试：用法描述列对齐用例迁 `texts/usage_test.go`（测试可依赖 `render/term`，不影响运行时叶子约束）；
+  「用法覆盖所有子命令」留 `repl/messages_test.go`（还依赖 `ParseCommand`）
+- 文档：`AGENTS.md` 结构段加 `texts/`、`docs/design.md` 的用法/文案归属同步、`docs/render-pipeline.md` 与
+  `docs/multimodal.md` 的路径更新
+
+**验证**：`gofmt -l` 干净、`go vet ./...`、`go test ./...`（含新 `texts` 包）全绿、`make cross` 两平台 OK；
+`go list -deps ./texts` 除标准库外无依赖。
+
+## 2026-12-02 refactor(repl): `workspace` 包并回 `repl`——init 脚手架不再是独立顶层包
+
+**起因**：`workspace/` 只有 `init.go`（约 170 行）+ 测试，唯一使用方是 `repl.RunInit`；
+为「`tanya init` 建几个文件」开一个顶层包，粒度与代码量不匹配（抽库时顺手新建后一直没长大）。
+
+**改法**：
+
+- `workspace/init.go` → `repl/initworkspace.go`（同包，逻辑零改动）：`InitWorkspace`/`InitOptions`/`InitReport`/`InitEntry`/`InitAction`
+  改为包内非导出 `initWorkspace`/`initOptions`/`initReport`/`initEntry`/`initAction`，`ensureDir`/`ensureFile` 改名
+  `ensureInitDir`/`ensureInitFile`，与包内既有 `initflow.go` 的分工是「创建」与「交互 + 报告」
+- `init` 的五个消息常量（`MsgInitFailFmt`/`MsgInitNotDir`/`MsgInitNotFile`/`MsgInitSkipDeclined`/`MsgInitNoLocalDir`）
+  挪进 `repl/messages.go`，与其余 `MsgInit*` 同处
+- `workspace/init_test.go` → `repl/initworkspace_test.go`：夹具复用 `repl` 既有的 `initWorkdir`（chdir 到临时目录）并加
+  `HOME` 隔离；`entryOf` 改名 `initEntryOf`（避免与 `attach_test.go` 的同名夹具冲突）
+- 删 `workspace/` 包，`repl/initflow.go` 去掉对应 import；`main` 零改动（入口仍是 `repl.RunInit`）
+- 文档：`AGENTS.md` 结构段删 `workspace/` 行、`repl/` 行补 init 脚手架；`docs/design.md`《init 模式》标题与符号名同步
+  （顺带把文中遗留的 `initPath` 更正为 `homePath`，`InitEntry` 更正为 `initEntry`）
+
+**验证**：`gofmt -l` 干净、`go build ./...`、`go vet ./...`、`go test ./...` 全绿（`repl` 含迁入的 11 个 init 用例），
+`make cross` 两平台零断点；`make build` 后在临时目录真机跑 `tanya init`，报告与文件落点不变。
+
 ## 2026-12-02 feat(cli): `-h` 精简为认得出来即可，新增 `tanya help [子命令]` 承载完整说明
 
 **起因**：`-h` 一屏里塞了默认值、影响面与实现解释——`-r` 那行 115 列、`-p` 110 列，80 列终端必折行，

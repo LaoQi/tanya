@@ -1,4 +1,4 @@
-package repl
+package texts
 
 import (
 	"strings"
@@ -40,15 +40,4 @@ func usageLine(t *testing.T, label, desc string) string {
 	}
 	t.Fatalf("用法缺 %q 模式行:\n%s", label, UsageHead)
 	return ""
-}
-
-func TestUsageMentionsEverySubcommand(t *testing.T) {
-	for _, name := range []string{"ask", "init", "config", "attach"} {
-		if cmd, _ := ParseCommand([]string{name}); cmd == CmdREPL {
-			t.Fatalf("%s 是子命令，用例表已过期", name)
-		}
-		if !strings.Contains(UsageHead, "tanya "+name) {
-			t.Errorf("用法应说明 tanya %s 模式:\n%s", name, UsageHead)
-		}
-	}
 }

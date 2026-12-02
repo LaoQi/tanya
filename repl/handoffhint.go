@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/LaoQi/battlelab/agent"
+	"github.com/LaoQi/tanya/texts"
 )
 
 func contextUsed(st agent.Stats) int {
@@ -71,15 +72,15 @@ func (h *HandoffHint) BeforeRequest(ctx context.Context, in agent.RequestInfo) {
 	if used < h.tokens {
 		return
 	}
-	notice := fmt.Sprintf(MsgHandoffHintNoticeFmt, formatTokens(used), formatTokens(h.tokens))
+	notice := fmt.Sprintf(texts.MsgHandoffHintNoticeFmt, formatTokens(used), formatTokens(h.tokens))
 	h.mu.Lock()
 	h.done = true
 	h.mu.Unlock()
 	if err := a.AppendNotice(notice); err != nil {
-		h.postLine(fmt.Sprintf(MsgHandoffHintFailedFmt, err), true)
+		h.postLine(fmt.Sprintf(texts.MsgHandoffHintFailedFmt, err), true)
 		return
 	}
-	h.postLine(fmt.Sprintf(MsgHandoffHintFmt, formatTokens(used), formatTokens(h.tokens)), false)
+	h.postLine(fmt.Sprintf(texts.MsgHandoffHintFmt, formatTokens(used), formatTokens(h.tokens)), false)
 }
 
 func (h *HandoffHint) postLine(text string, isErr bool) {

@@ -13,6 +13,7 @@ import (
 	"github.com/LaoQi/tanya/render/present"
 	"github.com/LaoQi/tanya/render/term"
 	"github.com/LaoQi/tanya/render/theme"
+	"github.com/LaoQi/tanya/texts"
 )
 
 // renderToolEnd 还原一次完整工具块：ToolStart 的着色标题 + 追加式正文与状态行。
@@ -309,20 +310,20 @@ func TestToolViewStatusHeartbeat(t *testing.T) {
 	view.heart.span = 3
 	view.heart.now = stepClock(3 * time.Second)
 	view.Handle(agent.Event{Kind: agent.EventRequestStart})
-	if !strings.Contains(buf.String(), MsgStatusWaiting+" 0s") {
+	if !strings.Contains(buf.String(), texts.MsgStatusWaiting+" 0s") {
 		t.Errorf("请求开始应打印带起始秒数的等待行: %q", buf.String())
 	}
 	waitUntil(t, "等待行换行", func() bool {
-		return strings.Contains(term.Strip(buf.String()), MsgStatusWaiting+" 3s")
+		return strings.Contains(term.Strip(buf.String()), texts.MsgStatusWaiting+" 3s")
 	})
 	view.Handle(agent.Event{Kind: agent.EventReasoning, Text: "想"})
 	waitUntil(t, "切到思考行", func() bool {
-		return strings.Contains(term.Strip(buf.String()), MsgStatusThinking+" ")
+		return strings.Contains(term.Strip(buf.String()), texts.MsgStatusThinking+" ")
 	})
 	view.Handle(agent.Event{Kind: agent.EventReasoning, Text: "想"})
 	view.Handle(agent.Event{Kind: agent.EventResponse, Response: agent.ResponseInfo{Duration: time.Second}})
 	out := buf.String()
-	if !strings.Contains(term.Strip(out), MsgStatusWaiting) || !strings.Contains(term.Strip(out), MsgStatusThinking) {
+	if !strings.Contains(term.Strip(out), texts.MsgStatusWaiting) || !strings.Contains(term.Strip(out), texts.MsgStatusThinking) {
 		t.Errorf("等待行与思考行都应出现: %q", out)
 	}
 	if !strings.HasSuffix(term.Strip(out), "\n") {
@@ -391,7 +392,7 @@ func TestToolViewNonInteractive(t *testing.T) {
 	if strings.Contains(out, "等待终端输入") {
 		t.Errorf("非交互模式不应打印引导行: %q", out)
 	}
-	if !strings.Contains(out, MsgStatusRunning+" 0s") {
+	if !strings.Contains(out, texts.MsgStatusRunning+" 0s") {
 		t.Errorf("非交互模式应发心跳: %q", out)
 	}
 	if strings.Contains(out, "\x1b[1A") {
@@ -614,7 +615,7 @@ func TestRenderToolStartNonShellArgsOmitted(t *testing.T) {
 	if len(body) != present.MaxLines {
 		t.Fatalf("参数行数应为上限 %d，实际 %d: %q", present.MaxLines, len(body), body)
 	}
-	want := toolArgsPrefix + fmt.Sprintf(MsgArgsOmittedFmt, 20-present.HeadLines-present.TailLines)
+	want := toolArgsPrefix + fmt.Sprintf(texts.MsgArgsOmittedFmt, 20-present.HeadLines-present.TailLines)
 	if body[present.HeadLines] != want {
 		t.Errorf("省略行 = %q, want %q", body[present.HeadLines], want)
 	}
@@ -999,11 +1000,11 @@ func TestToolViewRetryNotice(t *testing.T) {
 	if !strings.Contains(out, "API 错误 503: "+body) {
 		t.Errorf("错误原文应完整上屏、不裁剪: %q", out)
 	}
-	if !strings.Contains(out, body+"\n"+fmt.Sprintf(MsgRetryNoticeFmt, "500ms", 1, 2)) {
+	if !strings.Contains(out, body+"\n"+fmt.Sprintf(texts.MsgRetryNoticeFmt, "500ms", 1, 2)) {
 		t.Errorf("重试计划应在错误信息的下一行: %q", out)
 	}
 	waitUntil(t, "重试后恢复等待心跳", func() bool {
-		return strings.Count(term.Strip(buf.String()), MsgStatusWaiting) >= 2
+		return strings.Count(term.Strip(buf.String()), texts.MsgStatusWaiting) >= 2
 	})
 	view.Stop()
 	assertNoCursorControl(t, buf.String())

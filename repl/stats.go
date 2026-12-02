@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/LaoQi/battlelab/agent"
+	"github.com/LaoQi/tanya/texts"
 )
 
 func formatTokens(n int) string {
@@ -40,12 +41,12 @@ func formatTPS(completion int, dur, ttft time.Duration) string {
 	if window <= 0 {
 		window = dur
 	}
-	return fmt.Sprintf(MsgTpsFmt, float64(completion)/window.Seconds())
+	return fmt.Sprintf(texts.MsgTpsFmt, float64(completion)/window.Seconds())
 }
 
 func usagePair(prompt, completion int) string {
 	if completion > 0 {
-		return fmt.Sprintf(MsgUsagePairFmt, formatTokens(prompt), formatTokens(completion))
+		return fmt.Sprintf(texts.MsgUsagePairFmt, formatTokens(prompt), formatTokens(completion))
 	}
 	return formatTokens(prompt)
 }
@@ -108,33 +109,33 @@ func summaryText(st agent.Stats) string {
 
 func totalsText(st agent.Stats) string {
 	if st.PromptTokens == 0 && st.CompletionTokens == 0 && st.TotalTokens == 0 {
-		return MsgStatNoUsage
+		return texts.MsgStatNoUsage
 	}
-	return fmt.Sprintf(MsgStatTotalsFmt,
+	return fmt.Sprintf(texts.MsgStatTotalsFmt,
 		formatTokens(st.TotalTokens),
 		usagePair(st.PromptTokens, st.CompletionTokens))
 }
 
 func contextText(st agent.Stats) string {
 	if st.HasContext && st.ContextTokens > 0 {
-		return fmt.Sprintf(MsgStatContextAPI, formatTokens(st.ContextTokens))
+		return fmt.Sprintf(texts.MsgStatContextAPI, formatTokens(st.ContextTokens))
 	}
-	return fmt.Sprintf(MsgStatContextEst, formatTokens(st.Est))
+	return fmt.Sprintf(texts.MsgStatContextEst, formatTokens(st.Est))
 }
 
 func statInfo(st agent.Stats) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, MsgStatWorkspace+"\n", st.Workspace)
+	fmt.Fprintf(&b, texts.MsgStatWorkspace+"\n", st.Workspace)
 	if st.Archived != "" {
-		fmt.Fprintf(&b, MsgStatSessionArchive+"\n", st.Archived)
+		fmt.Fprintf(&b, texts.MsgStatSessionArchive+"\n", st.Archived)
 	} else {
-		fmt.Fprintf(&b, MsgStatSession+"\n", st.Session)
+		fmt.Fprintf(&b, texts.MsgStatSession+"\n", st.Session)
 	}
-	fmt.Fprintf(&b, MsgStatMessages+"\n", st.Messages)
-	fmt.Fprintf(&b, MsgStatTotals+"\n", totalsText(st))
-	fmt.Fprintf(&b, MsgStatContext+"\n", contextText(st))
-	fmt.Fprintf(&b, MsgStatCache+"\n", cacheTextOrNone(st))
-	fmt.Fprintf(&b, MsgStatHitRate, rateTextOrNone(st))
+	fmt.Fprintf(&b, texts.MsgStatMessages+"\n", st.Messages)
+	fmt.Fprintf(&b, texts.MsgStatTotals+"\n", totalsText(st))
+	fmt.Fprintf(&b, texts.MsgStatContext+"\n", contextText(st))
+	fmt.Fprintf(&b, texts.MsgStatCache+"\n", cacheTextOrNone(st))
+	fmt.Fprintf(&b, texts.MsgStatHitRate, rateTextOrNone(st))
 	return b.String()
 }
 
@@ -142,12 +143,12 @@ func cacheTextOrNone(st agent.Stats) string {
 	if c := cacheTotalText(st); c != "" {
 		return c
 	}
-	return MsgStatNoCache
+	return texts.MsgStatNoCache
 }
 
 func rateTextOrNone(st agent.Stats) string {
 	if r := cacheRateTotalText(st); r != "" {
 		return r
 	}
-	return MsgStatNoCache
+	return texts.MsgStatNoCache
 }

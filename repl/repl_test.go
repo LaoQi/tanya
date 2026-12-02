@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/LaoQi/battlelab/agent"
+	"github.com/LaoQi/tanya/texts"
 )
 
 func promptRender(t *testing.T, tpl string, vars map[string]string) string {
@@ -117,13 +118,13 @@ func TestPrintHistoryFullToolCalls(t *testing.T) {
 }
 
 func TestFarewellMessageConstants(t *testing.T) {
-	if !strings.HasSuffix(MsgNewSession, "\n") || !strings.HasSuffix(MsgLoadedSess, "\n") {
+	if !strings.HasSuffix(texts.MsgNewSession, "\n") || !strings.HasSuffix(texts.MsgLoadedSess, "\n") {
 		t.Errorf("repl 消息常量应以换行结尾，配合 Printf 单点控制换行")
 	}
-	if strings.Contains(MsgFarewellNoFile, "%") {
-		t.Errorf("非格式化常量不应含动词: %q", MsgFarewellNoFile)
+	if strings.Contains(texts.MsgFarewellNoFile, "%") {
+		t.Errorf("非格式化常量不应含动词: %q", texts.MsgFarewellNoFile)
 	}
-	for _, c := range []string{MsgFarewellSessionFmt, MsgFarewellTimeFmt, MsgFarewellUsageFmt, MsgFarewellCacheTail, MsgFarewellFileFmt} {
+	for _, c := range []string{texts.MsgFarewellSessionFmt, texts.MsgFarewellTimeFmt, texts.MsgFarewellUsageFmt, texts.MsgFarewellCacheTail, texts.MsgFarewellFileFmt} {
 		if !strings.Contains(c, "%") {
 			t.Errorf("格式化常量应含动词: %q", c)
 		}
@@ -135,7 +136,7 @@ func TestWelcomeText(t *testing.T) {
 	t.Cleanup(func() { Version, BuildTime = oldV, oldB })
 	Version = "1.2.3"
 	BuildTime = ""
-	out := welcomeText()
+	out := texts.Welcome(Version, BuildTime)
 	line := ""
 	for _, l := range strings.Split(out, "\n") {
 		if strings.Contains(l, "输入 /help 查看命令") {
@@ -152,7 +153,7 @@ func TestWelcomeText(t *testing.T) {
 		t.Errorf("welcome 不应含已删除的输入提示: %q", out)
 	}
 	BuildTime = "2026-09-11 12:00"
-	if out = welcomeText(); !strings.Contains(out, "tanya 1.2.3（构建于 2026-09-11 12:00）") {
+	if out = texts.Welcome(Version, BuildTime); !strings.Contains(out, "tanya 1.2.3（构建于 2026-09-11 12:00）") {
 		t.Errorf("welcome 应含版本与构建时间: %q", out)
 	}
 }
@@ -245,7 +246,7 @@ func TestNoSaveWarnOnlyWhenEnabled(t *testing.T) {
 	}
 	r.agent = newSessTestAgent(t, t.TempDir(), agent.NoSave(true))
 	got := r.noSaveWarn()
-	if !strings.Contains(got, MsgNoSaveWarn) || !strings.HasSuffix(got, "\n") {
+	if !strings.Contains(got, texts.MsgNoSaveWarn) || !strings.HasSuffix(got, "\n") {
 		t.Errorf("只读模式应输出一行警告: %q", got)
 	}
 }

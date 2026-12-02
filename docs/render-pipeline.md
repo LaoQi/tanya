@@ -389,7 +389,7 @@ func (b *MarkdownBuf) InputLen() int                // 已留存原文长度
 | `toolview.go` 的 `ansi*` 常量 + `tint/dim` | 删除；着色在渲染点（`renderToolBlock(sem, …)`），纯文本进 IR；`tty bool` 参数消失（profile 驱动） |
 | `spinner.go` 橙色 + `\r\x1b[K` | 颜色走管线；`\r\x1b[K` 换 `term.ClearLineHome()`（控制序列归 `render/term/control.go`，这是布局不是颜色） |
 | `picker.go`/`messages.go` 常量内嵌色码与控制符 | `PickTitle` 等还原为纯文案；上色移到渲染点（`sem.Ok.Sprint(...)`） |
-| welcome 横幅 | **未按此实施**：`Document`/`Renderer.Doc` 已删除，横幅仍为静态文案（`repl/messages.go`） |
+| welcome 横幅 | **未按此实施**：`Document`/`Renderer.Doc` 已删除，横幅仍为静态文案（`texts/texts.go`） |
 | `renderPrompt`（repl） | `Template.Render` 替代（`r.resolveVars` 提供变量表，留在 repl） |
 | readline `stripANSI/stringWidth` | 迁 `render/term`，readline 留私有包装 |
 

@@ -12,6 +12,7 @@ import (
 
 	"github.com/LaoQi/battlelab/agent"
 	"github.com/LaoQi/tanya/render/present"
+	"github.com/LaoQi/tanya/texts"
 )
 
 const (
@@ -67,7 +68,7 @@ func toolArgsView(name, args string, views *present.Registry, width int) present
 func genericArgsView(args string, width int) present.ArgsView {
 	pairs, ok := parseArgPairs(args)
 	if !ok {
-		return present.PlainArgsView(present.TrimBlankEdges(args), toolArgsPrefix, MsgArgsOmittedFmt, width)
+		return present.PlainArgsView(present.TrimBlankEdges(args), toolArgsPrefix, texts.MsgArgsOmittedFmt, width)
 	}
 	if len(pairs) == 0 {
 		return present.ArgsView{}
@@ -75,10 +76,10 @@ func genericArgsView(args string, width int) present.ArgsView {
 	parts := make([]string, len(pairs))
 	var wrapped []string
 	for i, p := range pairs {
-		parts[i] = fmt.Sprintf(MsgArgPairFmt, p.key, p.value)
+		parts[i] = fmt.Sprintf(texts.MsgArgPairFmt, p.key, p.value)
 		wrapped = append(wrapped, term.Wrap(parts[i], width-len(toolArgsPrefix))...)
 	}
-	v := present.ArgsView{Body: present.Prefixed(present.CapLines(wrapped, width-len(toolArgsPrefix), MsgArgsOmittedFmt), toolArgsPrefix)}
+	v := present.ArgsView{Body: present.Prefixed(present.CapLines(wrapped, width-len(toolArgsPrefix), texts.MsgArgsOmittedFmt), toolArgsPrefix)}
 	if inline := strings.Join(parts, toolArgsSep); !strings.Contains(inline, "\n") {
 		v.Inline = inline
 	}
@@ -134,7 +135,7 @@ func RenderRetryNotice(r agent.RetryInfo) string {
 	var b strings.Builder
 	b.WriteString(strings.TrimRight(term.Sanitize(r.Err, false), "\n"))
 	b.WriteString("\n")
-	b.WriteString(fmt.Sprintf(MsgRetryNoticeFmt, present.Duration(r.Delay), r.Attempt, r.Max))
+	b.WriteString(fmt.Sprintf(texts.MsgRetryNoticeFmt, present.Duration(r.Delay), r.Attempt, r.Max))
 	b.WriteString("\n")
 	return b.String()
 }
@@ -181,10 +182,10 @@ func RenderResponseInfo(info agent.ResponseInfo, ttft time.Duration, width int) 
 		}
 		parts = append(parts, usagePair(u.PromptTokens, u.CompletionTokens))
 		if rate := formatRate(u.CacheHit(), u.PromptTokens); rate != "" {
-			parts = append(parts, fmt.Sprintf(MsgCachePct, rate))
+			parts = append(parts, fmt.Sprintf(texts.MsgCachePct, rate))
 		}
 	} else if info.ContextTokens > 0 {
-		parts = append(parts, fmt.Sprintf(MsgCtxTokens, formatTokens(info.ContextTokens)))
+		parts = append(parts, fmt.Sprintf(texts.MsgCtxTokens, formatTokens(info.ContextTokens)))
 	}
 	if len(parts) == 0 {
 		return ""
@@ -295,7 +296,7 @@ func textView(text string, width, maxLines int) ([]string, string) {
 		out[i] = term.Truncate(l, width-2)
 	}
 	if trunc {
-		return out, fmt.Sprintf(MsgLinesTotal, len(lines))
+		return out, fmt.Sprintf(texts.MsgLinesTotal, len(lines))
 	}
 	return out, ""
 }
@@ -386,7 +387,7 @@ func (v *toolView) Handle(e agent.Event) {
 		v.Response(e.Response, v.timing.ttft)
 	case agent.EventRetry:
 		v.heart.stop()
-		v.st.warn("agent", fmt.Sprintf(MsgRetryLogFmt, e.Retry.Attempt, e.Retry.Max, present.Duration(e.Retry.Delay), e.Retry.Err))
+		v.st.warn("agent", fmt.Sprintf(texts.MsgRetryLogFmt, e.Retry.Attempt, e.Retry.Max, present.Duration(e.Retry.Delay), e.Retry.Err))
 		dirty := v.dirty
 		v.st.out.atomic(KindToolStatus, func(w io.Writer) {
 			if dirty {
@@ -401,7 +402,7 @@ func (v *toolView) Handle(e agent.Event) {
 		v.st.out.atomic(KindToolBlock, func(w io.Writer) {
 			io.WriteString(w, v.sem.Dim.With(v.prof).Frame(RenderToolStart(e.ToolName, e.ToolArgs, v.views, v.width())))
 			if e.Interactive {
-				io.WriteString(w, v.sem.Info.With(v.prof).Sprint(MsgInteractiveHint))
+				io.WriteString(w, v.sem.Info.With(v.prof).Sprint(texts.MsgInteractiveHint))
 			}
 		})
 		v.dirty = false

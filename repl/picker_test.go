@@ -12,6 +12,7 @@ import (
 	"github.com/LaoQi/battlelab/agent"
 	"github.com/LaoQi/tanya/readline"
 	"github.com/LaoQi/tanya/render/term"
+	"github.com/LaoQi/tanya/texts"
 )
 
 func testSessions(n int) []agent.SessionInfo {
@@ -183,7 +184,7 @@ func TestSessSummarySingleLine(t *testing.T) {
 	if got != "ab c" {
 		t.Errorf("摘要文本应保留: %q", got)
 	}
-	if arch := sessSummary(agent.SessionInfo{Archived: true, Summary: "s\x1b[31m"}); strings.Contains(arch, "\x1b") || !strings.HasPrefix(arch, SessArchMark) {
+	if arch := sessSummary(agent.SessionInfo{Archived: true, Summary: "s\x1b[31m"}); strings.Contains(arch, "\x1b") || !strings.HasPrefix(arch, texts.SessArchMark) {
 		t.Errorf("归档标记应保留且内容已清洗: %q", arch)
 	}
 }
@@ -291,7 +292,7 @@ func TestPickSessionSizeChangeErasesOldBlock(t *testing.T) {
 	if !ok || !keys || idx != 1 {
 		t.Fatalf("idx=%d ok=%v keys=%v", idx, ok, keys)
 	}
-	frames := strings.Split(buf.String(), PickTitle[:len("选择会话")])
+	frames := strings.Split(buf.String(), texts.PickTitle[:len("选择会话")])
 	if len(frames)-1 != 3 {
 		t.Fatalf("应有 3 帧（初始/尺寸变化/按键后），实际 %d 帧: %q", len(frames)-1, buf.String())
 	}

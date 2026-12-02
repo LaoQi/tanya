@@ -21,14 +21,15 @@ import (
 	"github.com/LaoQi/battlelab/vbash"
 
 	"github.com/LaoQi/tanya/attach"
+	"github.com/LaoQi/tanya/cli"
 	"github.com/LaoQi/tanya/config"
 	"github.com/LaoQi/tanya/diag"
 	"github.com/LaoQi/tanya/notify"
-	"github.com/LaoQi/tanya/procarg"
 	"github.com/LaoQi/tanya/readline"
 	"github.com/LaoQi/tanya/render/present"
 	"github.com/LaoQi/tanya/render/term"
 	"github.com/LaoQi/tanya/repl"
+	"github.com/LaoQi/tanya/texts"
 	"github.com/LaoQi/tanya/views/shell"
 )
 
@@ -49,39 +50,6 @@ var systemPromptFile string
 //go:embed config.example.yaml
 var configExampleFile string
 
-type cliFlags struct {
-	showVersion *bool
-	workspace   *string
-	configPath  *string
-	sessionMode *string
-	model       *string
-	noSave      *bool
-	plain       *bool
-	verbose     *bool
-	resume      *bool
-}
-
-// registerFlags 登记全部命令行选项（main 与用法测试共用同一份定义）。
-func registerFlags(fs *flag.FlagSet) *cliFlags {
-	f := &cliFlags{}
-	f.showVersion = fs.Bool("v", false, repl.FlagVersion)
-	fs.BoolVar(f.showVersion, "version", false, repl.FlagVersion)
-	f.workspace = fs.String(procarg.Flag, "", repl.FlagWorkspace)
-	fs.StringVar(f.workspace, "workspace", "", repl.FlagWorkspace)
-	f.configPath = fs.String("c", "", repl.FlagConfig)
-	fs.StringVar(f.configPath, "config", "", repl.FlagConfig)
-	f.sessionMode = fs.String("session-mode", "", repl.FlagMode)
-	f.model = fs.String("model", "", repl.FlagModel)
-	f.noSave = fs.Bool("n", false, repl.FlagNoSave)
-	fs.BoolVar(f.noSave, "no-save", false, repl.FlagNoSave)
-	f.plain = fs.Bool("p", false, repl.FlagPlain)
-	fs.BoolVar(f.plain, "plain", false, repl.FlagPlain)
-	f.verbose = fs.Bool("verbose", false, repl.FlagVerbose)
-	f.resume = fs.Bool("r", false, repl.FlagResume)
-	fs.BoolVar(f.resume, "resume", false, repl.FlagResume)
-	return f
-}
-
 func main() {
 	// 崩溃落盘要早于一切业务代码：还没读到配置时也要保证 panic 留下 traceback，
 	// log_file: off 会在读到配置后由 logSetup 撤销。
@@ -97,13 +65,13 @@ func main() {
 	shell.RunSessionHostIfRequested()
 	flag.CommandLine.Init("tanya", flag.ExitOnError)
 	maybeReinject()
-	f := registerFlags(flag.CommandLine)
-	flag.Usage = func() { writeUsage(os.Stderr) }
+	f := cli.RegisterFlags(flag.CommandLine)
+	flag.Usage = func() { cli.WriteUsage(os.Stderr) }
 	flag.Parse()
 	ctty.EnsureUTF8()
 	defer ctty.RestoreUTF8()
-	if err := applyWorkspace(f.workspace); err != nil {
-		fmt.Fprintf(os.Stderr, repl.MsgErrLineFmt+"\n", err)
+	if err := applyWorkspace(f.Workspace); err != nil {
+		fmt.Fprintf(os.Stderr, texts.MsgErrLineFmt+"\n", err)
 		exitNow(1)
 	}
 	if cwd, err := os.Getwd(); err == nil {
@@ -111,17 +79,17 @@ func main() {
 	}
 	setupCrash(defCrash)
 
-	cmd, rest := repl.ParseCommand(flag.Args())
-	if err := validateResumeFlag(cmd, *f.resume); err != nil {
-		fmt.Fprintf(os.Stderr, repl.MsgErrLineFmt+"\n", err)
+	cmd, rest := cli.ParseCommand(flag.Args())
+	if err := cli.ValidateResumeFlag(cmd, *f.Resume); err != nil {
+		fmt.Fprintf(os.Stderr, texts.MsgErrLineFmt+"\n", err)
 		exitNow(1)
 	}
-	mode, err := repl.ParseMode(*f.plain, *f.verbose)
+	mode, err := repl.ParseMode(*f.Plain, *f.Verbose)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, repl.MsgErrLineFmt+"\n", err)
+		fmt.Fprintf(os.Stderr, texts.MsgErrLineFmt+"\n", err)
 		exitNow(1)
 	}
-	if cmd == repl.CmdAsk {
+	if cmd == cli.CmdAsk {
 		mode = repl.SingleShot(mode)
 	}
 	st := repl.NewStreams(os.Stdout, os.Stderr, mode)
@@ -131,44 +99,31 @@ func main() {
 		exitNow(1)
 	}
 
-	if *f.showVersion {
+	if *f.ShowVersion {
 		st.Print(fmt.Sprintf("tanya %s\n", version))
 		return
 	}
-	if cmd == repl.CmdHelp {
-		if rest == "" {
-			st.Print(repl.HelpHead)
-			return
-		}
-		if rest == "options" {
-			var b strings.Builder
-			b.WriteString(repl.HelpOptionsHead)
-			writeUsageRows(&b, true)
-			st.Print(b.String())
-			return
-		}
-		page, ok := repl.HelpPage(rest)
-		if !ok {
-			st.FailErr("", fmt.Errorf(repl.MsgHelpUnknownFmt, rest))
+	if cmd == cli.CmdHelp {
+		if err := cli.PrintHelp(st, rest); err != nil {
+			st.FailErr("", err)
 			exitNow(1)
 		}
-		st.Print(page)
 		return
 	}
-	if cmd == repl.CmdConfig {
+	if cmd == cli.CmdConfig {
 		if rest != "" {
-			st.Fail(repl.MsgConfigUsage)
+			st.Fail(texts.MsgConfigUsage)
 			exitNow(1)
 		}
-		repl.RunConfig(st, configExampleFile)
+		cli.RunConfig(st, configExampleFile)
 		return
 	}
-	if cmd == repl.CmdAsk && rest == "" {
-		st.Fail(repl.MsgAskUsage)
+	if cmd == cli.CmdAsk && rest == "" {
+		st.Fail(texts.MsgAskUsage)
 		exitNow(1)
 	}
-	if cmd == repl.CmdInit && rest != "" {
-		st.Fail(repl.MsgInitUsage)
+	if cmd == cli.CmdInit && rest != "" {
+		st.Fail(texts.MsgInitUsage)
 		exitNow(1)
 	}
 
@@ -176,7 +131,7 @@ func main() {
 	repl.BuildTime = buildTime
 	config.Version = version
 
-	cfg, err := config.Load(*f.configPath)
+	cfg, err := config.Load(*f.ConfigPath)
 	if err != nil {
 		st.FailErr("", err)
 		exitNow(1)
@@ -204,25 +159,25 @@ func main() {
 	case "off":
 		prof.Colors = term.LevelNone
 	}
-	if *f.plain {
+	if *f.Plain {
 		prof.Colors = term.LevelNone
 	}
-	if *f.sessionMode != "" {
-		cfg.SessionMode = *f.sessionMode
+	if *f.SessionMode != "" {
+		cfg.SessionMode = *f.SessionMode
 	}
-	applyModel(cfg, *f.model)
+	applyModel(cfg, *f.Model)
 	var takeover *attach.Result
-	if cmd == repl.CmdAttach {
-		if *f.noSave {
-			st.FailErr("", errors.New(repl.MsgAttachNoSave))
+	if cmd == cli.CmdAttach {
+		if *f.NoSave {
+			st.FailErr("", errors.New(texts.MsgAttachNoSave))
 			exitNow(1)
 		}
-		args, err := repl.ParseAttachArgs(rest)
+		args, err := cli.ParseAttachArgs(rest)
 		if err != nil {
 			st.FailErr("", err)
 			exitNow(1)
 		}
-		res, listed, err := runAttach(cfg, args, st)
+		res, listed, err := cli.RunAttach(st, &cfg.Config, args, appLog.Warn)
 		if err != nil {
 			st.FailErr("", err)
 			exitNow(1)
@@ -232,8 +187,8 @@ func main() {
 		}
 		takeover = res
 	}
-	if cmd == repl.CmdInit {
-		if err := repl.RunInit(st, sem, prof, &cfg.Config); err != nil {
+	if cmd == cli.CmdInit {
+		if err := cli.RunInit(st, sem, prof, &cfg.Config); err != nil {
 			st.FailErr("", err)
 			exitNow(1)
 		}
@@ -277,11 +232,11 @@ func main() {
 		hooks = append(hooks, hint)
 	}
 	a, err = agent.New(&cfg.Config,
-		agent.NoSave(*f.noSave),
+		agent.NoSave(*f.NoSave),
 		agent.WithTools(list...),
 		agent.WithSystemPrompt(systemBase()),
 		agent.WithGlobalAgentsPath(config.GlobalAgentsPath()),
-		agent.WithAttachOps(attachOps{runDir: func() (string, bool) { return a.RunDir() }}),
+		agent.WithAttachOps(cli.NewAttachOps(func() (string, bool) { return a.RunDir() }, appLog.Warn)),
 		agent.WithHooks(hooks...))
 	if err != nil {
 		st.FailErr("", err)
@@ -289,8 +244,8 @@ func main() {
 	}
 	logCtx.setAgent(a)
 	var resumeID string
-	if *f.resume && cmd == repl.CmdREPL {
-		res, id, err := resumeSession(cfg, a, st)
+	if *f.Resume && cmd == cli.CmdREPL {
+		res, id, err := cli.ResumeSession(st, &cfg.Config, a, appLog.Warn)
 		if err != nil {
 			st.FailErr("", err)
 			exitNow(1)
@@ -320,7 +275,7 @@ func main() {
 	views.Register("run_shell", shellview.View(inv.Name))
 	sink := repl.NewToolView(st, prof, sem, repl.LiveWidth(con, termFacts), cfg.ToolOutputLines, views)
 
-	if cmd == repl.CmdAsk {
+	if cmd == cli.CmdAsk {
 		ctx, done := repl.InterruptContext(con)
 		err := a.Ask(ctx, rest, sink.Handle)
 		done()
@@ -434,324 +389,6 @@ func (c *logContext) snapshot() diag.Context {
 
 var logCtx = &logContext{}
 
-// printer 是 main 需要的输出面（repl.streams 的 Print）。
-type printer interface{ Print(text string) }
-
-// runAttach 在当前工作区发现目标实例并请求接管；listed 为真表示只是列出（不接管）。
-func runAttach(cfg *config.Config, args repl.AttachArgs, st printer) (*attach.Result, bool, error) {
-	cwd, err := os.Getwd()
-	if err != nil {
-		return nil, false, err
-	}
-	dir := agent.RunDirFor(&cfg.Config, cwd)
-	if args.Prune {
-		rep, err := attach.Prune(dir)
-		if err != nil {
-			return nil, false, err
-		}
-		logPrune(rep)
-		printAttachPrune(st, rep)
-		return nil, true, nil
-	}
-	rows, err := attach.Snapshot(dir)
-	if err != nil {
-		return nil, false, err
-	}
-	alive := make([]attach.Entry, 0, len(rows))
-	for _, r := range rows {
-		if r.Alive {
-			alive = append(alive, r.Entry)
-		}
-	}
-	if args.List {
-		printAttachList(st, dir, rows)
-		return nil, true, nil
-	}
-	var target attach.Entry
-	switch {
-	case args.PID > 0:
-		found := false
-		for _, e := range alive {
-			if e.PID == args.PID {
-				target, found = e, true
-				break
-			}
-		}
-		if !found {
-			for _, r := range rows {
-				if r.Entry.PID == args.PID {
-					return nil, false, fmt.Errorf(repl.MsgAttachStaleFmt, args.PID)
-				}
-			}
-			return nil, false, fmt.Errorf(repl.MsgAttachNoPIDFmt, args.PID)
-		}
-	case len(alive) == 1:
-		target = alive[0]
-	case len(alive) == 0:
-		return nil, false, errors.New(repl.MsgAttachNone)
-	default:
-		printAttachList(st, dir, rows)
-		return nil, false, fmt.Errorf(repl.MsgAttachManyFmt, len(alive))
-	}
-	res, err := takeOver(target, args.Force, st)
-	if err != nil {
-		return nil, false, err
-	}
-	if !res.OK {
-		return nil, false, fmt.Errorf(repl.MsgAttachRefusedFmt, attachRefused(res.Code))
-	}
-	if res.Protocol != cfg.ApiProtocol {
-		return nil, false, fmt.Errorf(repl.MsgAttachProtocolFmt, res.Protocol, cfg.ApiProtocol)
-	}
-	if res.File == "" {
-		return nil, false, errors.New(repl.MsgAttachNoSessionFmt)
-	}
-	return &res, false, nil
-}
-
-// attachWaitRefresh 是等待接管期间刷新进度行的周期（var 便于测试缩短）。
-var attachWaitRefresh = 5 * time.Second
-
-// takeOver 发起接管并等待结果：目标忙碌时按本地注册项刷新进度，^C 取消等待（关闭连接）。
-func takeOver(target attach.Entry, force bool, st printer) (attach.Result, error) {
-	c, err := attach.Open(target)
-	if err != nil {
-		return attach.Result{}, err
-	}
-	defer c.Close()
-	ctty.WatchSignals()
-	done := make(chan struct{})
-	var res attach.Result
-	var terr error
-	go func() {
-		defer close(done)
-		res, terr = c.Takeover(force)
-	}()
-	var tick <-chan time.Time
-	if !force {
-		if target.State == attach.StateBusy {
-			st.Print(repl.MsgAttachWaiting)
-		}
-		t := time.NewTicker(attachWaitRefresh)
-		defer t.Stop()
-		tick = t.C
-	}
-	for {
-		select {
-		case <-done:
-			return res, terr
-		case <-tick:
-			e, err := c.State()
-			if err != nil || e.State != attach.StateBusy || e.TurnStarted.IsZero() {
-				continue
-			}
-			st.Print(fmt.Sprintf(repl.MsgAttachWaitingFmt, shortDur(time.Since(e.TurnStarted))))
-		case <-ctty.Interrupted():
-			st.Print(repl.MsgAttachCanceled)
-			c.Close()
-			<-done
-			return attach.Result{}, errors.New(repl.MsgAttachCanceled)
-		}
-	}
-}
-
-func attachRefused(code string) string {
-	switch code {
-	case attach.CodeNoSave:
-		return "对方处于不落盘模式"
-	case attach.CodeReadOnly:
-		return "对方是归档只读会话，请在其上 /fork"
-	case attach.CodeInProgress:
-		return "对方已有接管请求在处理"
-	case attach.CodeNoSession:
-		return "对方没有可接管的会话"
-	case attach.CodeIOError:
-		return "对方写入会话失败，接管未成立"
-	case attach.CodeVersion:
-		return "协议版本不匹配"
-	case attach.CodeBadRequest:
-		return "对方输入设备不支持接管注入"
-	}
-	return code
-}
-
-// attachOps 把 attach 发现域能力交给 agent_custom（agent 侧不感知 attach）；
-// 工作区经闭包活取，/switch 后自动跟随。
-type attachOps struct {
-	runDir func() (string, bool)
-}
-
-func (o attachOps) dir() (string, error) {
-	dir, ok := o.runDir()
-	if !ok || dir == "" {
-		return "", errors.New(repl.MsgAttachPruneNoSave)
-	}
-	return dir, nil
-}
-
-func (o attachOps) List() (string, error) {
-	dir, err := o.dir()
-	if err != nil {
-		return "", err
-	}
-	rows, err := attach.Snapshot(dir)
-	if err != nil {
-		return "", err
-	}
-	return attachListText(dir, rows), nil
-}
-
-func (o attachOps) Prune() (string, error) {
-	dir, err := o.dir()
-	if err != nil {
-		return "", err
-	}
-	rep, err := attach.Prune(dir)
-	if err != nil {
-		return "", err
-	}
-	logPrune(rep)
-	return attachPruneText(rep), nil
-}
-
-func printAttachList(st printer, dir string, rows []attach.Row) {
-	st.Print(attachListText(dir, rows))
-}
-
-// attachListText 渲染运行实例列表（CLI --list 与 agent_custom get attach 共用同一份文本）。
-func attachListText(dir string, rows []attach.Row) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, repl.MsgAttachListHead, dir)
-	if len(rows) == 0 {
-		b.WriteString(repl.MsgAttachListNone)
-		return b.String()
-	}
-	b.WriteString(repl.MsgAttachHeader)
-	for _, r := range rows {
-		fmt.Fprintf(&b, repl.MsgAttachRowFmt, r.Entry.PID, padCol(r.Entry.TTY, 7), padCol(attachStateLabel(r), 12), term.Truncate(attachTitle(r.Entry), 60))
-	}
-	return b.String()
-}
-
-func attachStateLabel(r attach.Row) string {
-	if !r.Alive {
-		return repl.MsgAttachListStale
-	}
-	switch r.Entry.State {
-	case attach.StateBusy:
-		if !r.Entry.TurnStarted.IsZero() {
-			return "执行中 " + shortDur(time.Since(r.Entry.TurnStarted))
-		}
-		return "执行中"
-	case attach.StateReadOnly:
-		return "归档只读"
-	}
-	return "空闲"
-}
-
-func attachTitle(e attach.Entry) string {
-	if e.Title == "" {
-		return e.Session
-	}
-	if e.Session == "" {
-		return e.Title
-	}
-	return e.Title + " · " + e.Session
-}
-
-// logPrune 把清理结果记进诊断日志：屏幕报告只在本进程可见，
-// 事后要回答「谁在什么时候清了实例」靠这条记录。
-func logPrune(rep attach.PruneReport) {
-	if len(rep.Removed) == 0 {
-		return
-	}
-	appLog.Warn("attach", fmt.Sprintf("清理陈旧实例 %d 条: %s", len(rep.Removed), rep.Dir))
-}
-
-func printAttachPrune(st printer, rep attach.PruneReport) {
-	st.Print(attachPruneText(rep))
-}
-
-// attachPruneText 渲染清理报告（CLI --prune 与 agent_custom prune attach 共用）。
-func attachPruneText(rep attach.PruneReport) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, repl.MsgAttachPruneHead, rep.Dir)
-	if len(rep.Removed) == 0 && len(rep.Kept) == 0 {
-		b.WriteString(repl.MsgAttachPruneNone)
-		return b.String()
-	}
-	if len(rep.Removed) == 0 {
-		b.WriteString(repl.MsgAttachPruneNone)
-	}
-	for _, it := range rep.Removed {
-		fmt.Fprintf(&b, repl.MsgAttachPruneRowFmt, it.PID, padCol(attachKindLabel(it.Kind), 12), attachItemDesc(it))
-	}
-	for _, it := range rep.Kept {
-		fmt.Fprintf(&b, repl.MsgAttachPruneKeptFmt, it.PID, padCol(attachKeptLabel(it.Kind), 12), attachItemDesc(it))
-	}
-	fmt.Fprintf(&b, repl.MsgAttachPruneTailFmt, len(rep.Removed), len(rep.Kept))
-	return b.String()
-}
-
-func attachKindLabel(kind string) string {
-	switch kind {
-	case attach.KindEntry:
-		return "陈旧注册"
-	case attach.KindSock:
-		return "孤儿 socket"
-	case attach.KindCorrupt:
-		return "损坏注册项"
-	case attach.KindTmp:
-		return "临时残渣"
-	}
-	return kind
-}
-
-func attachKeptLabel(kind string) string {
-	switch kind {
-	case attach.KindEntry:
-		return "运行实例"
-	case attach.KindSock:
-		return "socket 有响应"
-	case attach.KindCorrupt:
-		return "损坏项有响应"
-	}
-	return kind
-}
-
-func attachItemDesc(it attach.PrunedItem) string {
-	parts := make([]string, 0, 2)
-	if s := attachTitle(attach.Entry{Title: it.Title, Session: it.Session}); s != "" {
-		parts = append(parts, s)
-	}
-	if it.Sock != "" {
-		parts = append(parts, it.Sock)
-	}
-	return strings.Join(parts, "  ")
-}
-
-func padCol(s string, w int) string {
-	if d := w - term.Width(s); d > 0 {
-		return s + strings.Repeat(" ", d)
-	}
-	return s
-}
-
-func shortDur(d time.Duration) string {
-	if d < 0 {
-		d = 0
-	}
-	switch {
-	case d >= time.Hour:
-		return fmt.Sprintf("%dh%02dm", int(d/time.Hour), int(d/time.Minute)%60)
-	case d >= time.Minute:
-		return fmt.Sprintf("%dm%02ds", int(d/time.Minute), int(d/time.Second)%60)
-	case d >= time.Second:
-		return fmt.Sprintf("%.1fs", d.Seconds())
-	}
-	return fmt.Sprintf("%dms", d.Milliseconds())
-}
-
 // maybeReinject 在仅有 REPL 模式且未给 -C 时，把当前工作区写进 argv 后重启自身，
 // 使 ps 显示的命令行可直接复跑。子命令、已给 -C、非 Linux 平台、exec 失败一律不动。
 func maybeReinject() {
@@ -760,28 +397,28 @@ func maybeReinject() {
 	}
 	fs := flag.NewFlagSet("tanya", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	registerFlags(fs)
+	cli.RegisterFlags(fs)
 	if err := fs.Parse(os.Args[1:]); err != nil {
 		return
 	}
-	if v, ok := lookupFlag(fs, procarg.Flag); ok && v != "" {
+	if v, ok := lookupFlag(fs, cli.WorkspaceFlag); ok && v != "" {
 		return
 	}
-	if v, ok := lookupFlag(fs, procarg.LongFlag); ok && v != "" {
+	if v, ok := lookupFlag(fs, cli.WorkspaceLongFlag); ok && v != "" {
 		return
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
 		return
 	}
-	procarg.Reinject(cwd)
+	cli.Reinject(cwd)
 }
 
 // hasSubcommand 报告命令行是否以子命令起头：这些模式不做 argv 注入。
 func hasSubcommand(args []string) bool {
 	fs := flag.NewFlagSet("tanya", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	registerFlags(fs)
+	cli.RegisterFlags(fs)
 	if err := fs.Parse(args); err != nil {
 		return false
 	}
@@ -789,8 +426,8 @@ func hasSubcommand(args []string) bool {
 	if len(rest) == 0 {
 		return false
 	}
-	cmd, _ := repl.ParseCommand(rest)
-	return cmd != repl.CmdREPL
+	cmd, _ := cli.ParseCommand(rest)
+	return cmd != cli.CmdREPL
 }
 
 // lookupFlag 读取探测用 FlagSet 里的字符串选项；未登记时返回 false。
@@ -808,7 +445,7 @@ func applyWorkspace(dir *string) error {
 		return nil
 	}
 	if err := os.Chdir(*dir); err != nil {
-		return fmt.Errorf(repl.MsgBadWorkspaceDirFmt, *dir, err)
+		return fmt.Errorf(texts.MsgBadWorkspaceDirFmt, *dir, err)
 	}
 	return nil
 }
@@ -837,51 +474,6 @@ func envSection() string {
 
 // usageRow 是帮助屏的一行：spec 是写法（常用者合并长短名、不常用者只写长名）与占位符，
 // short 是 -h 精简屏的描述（认得出来即可），long 是 `tanya help` 完整屏的描述（带默认值与口径）。
-type usageRow struct{ spec, short, long string }
-
-// usageRows 是帮助屏的选项清单（手排）：**只有长名的排前面、长短名成对的排后面**，组内保持原有顺序。
-// 与 registerFlags 的对应关系由 main_test 的「每个已登记选项都出现在用法里」守护。
-var usageRows = []usageRow{
-	{"--session-mode <mode>", repl.FlagMode, repl.FlagModeLong},
-	{"--model <name>", repl.FlagModel, repl.FlagModelLong},
-	{"--verbose", repl.FlagVerbose, repl.FlagVerboseLong},
-	{"-c, --config <path>", repl.FlagConfig, repl.FlagConfigLong},
-	{"-C, --workspace <dir>", repl.FlagWorkspace, repl.FlagWorkspaceLong},
-	{"-n, --no-save", repl.FlagNoSave, repl.FlagNoSaveLong},
-	{"-p, --plain", repl.FlagPlain, repl.FlagPlainLong},
-	{"-r, --resume", repl.FlagResume, repl.FlagResumeLong},
-	{"-v, --version", repl.FlagVersion, repl.FlagVersionLong},
-}
-
-// writeUsage 打印 -h 精简屏：repl.UsageHead 的模式段 + 选项段的短描述。
-func writeUsage(w io.Writer) {
-	fmt.Fprint(w, repl.UsageHead)
-	writeUsageRows(w, false)
-}
-
-// writeUsageRows 打印选项段（spec 按显示宽度对齐）：full 为真取长描述（`tanya help options`），
-// 否则取短描述（-h 精简屏）。
-func writeUsageRows(w io.Writer, full bool) {
-	col := 0
-	for _, r := range usageRows {
-		if n := term.Width(r.spec); n > col {
-			col = n
-		}
-	}
-	col += 2
-	for _, r := range usageRows {
-		desc := r.short
-		if full {
-			desc = r.long
-		}
-		pad := col - term.Width(r.spec)
-		if pad < 1 {
-			pad = 1
-		}
-		fmt.Fprintf(w, "  %s%s%s\n", r.spec, strings.Repeat(" ", pad), desc)
-	}
-}
-
 // notifyRunOptions 是 notify_cmd 的执行上下文：与 run_shell 同源——同一工作区（随 /switch 跟随）、
 // 同一环境、同一进程围栏，因此内置解释器下后台作业同样受退出收割保护。
 func notifyRunOptions(workspace func() string, home string, fence *vbash.Fence) func() shell.RunOptions {
@@ -917,7 +509,7 @@ func rootRefusal() error {
 	if os.Getenv(envAllowRoot) == "1" || !ctty.IsRoot() {
 		return nil
 	}
-	return errors.New(repl.MsgRootRefused)
+	return errors.New(texts.MsgRootRefused)
 }
 
 func exitNow(code int) {
@@ -941,68 +533,4 @@ func (c consoleForShell) LendFull(cmd *exec.Cmd, capture io.Writer) (shell.Lease
 		return nil, err
 	}
 	return l.(shell.Lease), err
-}
-
-// validateResumeFlag 校验 --resume 的适用模式：它是启动即载入会话的 REPL 行为，
-// 与 ask/init/config/attach/help 五种子命令互斥（子命令不做 REPL 启动，attach 本身就指定了接管目标）。
-func validateResumeFlag(cmd repl.Cmd, resume bool) error {
-	if !resume {
-		return nil
-	}
-	if cmd == repl.CmdREPL {
-		return nil
-	}
-	return errors.New(repl.FlagResumeMode)
-}
-
-// resumeSession 实现 --resume：先定会话（mtime 最新的活动会话），再查它是否被别的实例持有。
-// 无候选返回空 id（开新会话）；被持有则走 attach 路径接管，返回接管结果。
-func resumeSession(cfg *config.Config, a *agent.Agent, st printer) (*attach.Result, string, error) {
-	list, err := a.ListSessions()
-	if err != nil {
-		return nil, "", err
-	}
-	target, ok := repl.PickLast(list)
-	if !ok {
-		return nil, "", nil
-	}
-	cwd, err := os.Getwd()
-	if err != nil {
-		return nil, "", err
-	}
-	rows, err := attach.Snapshot(agent.RunDirFor(&cfg.Config, cwd))
-	if err != nil {
-		return nil, "", err
-	}
-	holders := repl.SessionHolders(rows, target.ID)
-	switch len(holders) {
-	case 0:
-		if err := a.LoadSession(target.ID); err != nil {
-			return nil, "", err
-		}
-		return nil, target.ID, nil
-	case 1:
-	default:
-		return nil, "", fmt.Errorf(repl.FlagResumeManyFmt, target.ID, len(holders))
-	}
-	if a.NoSave() {
-		return nil, "", fmt.Errorf(repl.FlagResumeNoSaveFmt, target.ID)
-	}
-	res, listed, err := runAttach(cfg, repl.AttachArgs{PID: holders[0].PID}, st)
-	if err != nil {
-		// 竞态：快照时还活着、到接管时已退出。此时没有并发写者，与「无人持有」同态，
-		// 回落直接载入而不是让用户重跑一次命令。
-		if !attach.Alive(holders[0]) {
-			if lerr := a.LoadSession(target.ID); lerr != nil {
-				return nil, "", lerr
-			}
-			st.Print(fmt.Sprintf(repl.FlagResumeGoneFmt+"\n", target.ID))
-			return nil, target.ID, nil
-		}
-		return nil, "", err
-	}
-	if listed || res == nil {
-		return nil, "", errors.New(repl.MsgAttachNone)
-	}
-	return res, "", nil
 }

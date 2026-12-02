@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/LaoQi/battlelab/agent"
+	"github.com/LaoQi/tanya/texts"
 )
 
 func newFarewellREPL(t *testing.T, a *agent.Agent, mode outMode) (*REPL, *syncBuf) {
@@ -39,7 +40,7 @@ func TestFarewellTextFull(t *testing.T) {
 	if lines[1] != "用量 45.2k（40.1k/+5.1k）· 缓存 82.29%" {
 		t.Errorf("用量行: %q", lines[1])
 	}
-	if !strings.HasPrefix(lines[2], "会话文件 ") || !strings.HasSuffix(lines[2], homePath(file)) {
+	if !strings.HasPrefix(lines[2], "会话文件 ") || !strings.HasSuffix(lines[2], texts.HomePath(file)) {
 		t.Errorf("文件行应为可用的完整路径（不缩写中间目录）: %q", lines[2])
 	}
 }
@@ -54,7 +55,7 @@ func TestFarewellTextNoUsageNoFile(t *testing.T) {
 
 func TestFarewellTextNoSave(t *testing.T) {
 	got := farewellText(farewellInfo{duration: 3 * time.Second, noSave: true})
-	want := "时长 3.0s · 消息 0 条\n用量 无（未收到 API usage）\n" + MsgFarewellNoFile + "\n"
+	want := "时长 3.0s · 消息 0 条\n用量 无（未收到 API usage）\n" + texts.MsgFarewellNoFile + "\n"
 	if got != want {
 		t.Errorf("got %q want %q", got, want)
 	}
@@ -84,7 +85,7 @@ func TestFarewellRichOutput(t *testing.T) {
 	if !strings.Contains(got, "时长 1m30s") {
 		t.Errorf("应含运行时长: %q", got)
 	}
-	if !strings.Contains(got, "会话文件 "+homePath(st.Session)) {
+	if !strings.Contains(got, "会话文件 "+texts.HomePath(st.Session)) {
 		t.Errorf("应含已落盘文件的完整路径: %q", got)
 	}
 }
@@ -97,7 +98,7 @@ func TestFarewellNoSaveREPL(t *testing.T) {
 	if a.SessionID() != "" || a.SessionFile() != "" {
 		t.Fatalf("只读模式不应有会话 id 与文件: %q %q", a.SessionID(), a.SessionFile())
 	}
-	if !strings.Contains(got, MsgFarewellNoFile) {
+	if !strings.Contains(got, texts.MsgFarewellNoFile) {
 		t.Errorf("只读模式应提示未写入: %q", got)
 	}
 	if strings.Contains(got, ".jsonl") {
@@ -130,10 +131,10 @@ func TestHomePath(t *testing.T) {
 		t.Skip("无 HOME 可测")
 	}
 	p := filepath.Join(home, "proj", ".tanya", "sessions", "s.jsonl")
-	if got, want := homePath(p), filepath.Join("~", "proj", ".tanya", "sessions", "s.jsonl"); got != want {
+	if got, want := texts.HomePath(p), filepath.Join("~", "proj", ".tanya", "sessions", "s.jsonl"); got != want {
 		t.Errorf("home 前缀应替换为 ~: got %q want %q", got, want)
 	}
-	if got := homePath("/etc/hosts"); got != "/etc/hosts" {
+	if got := texts.HomePath("/etc/hosts"); got != "/etc/hosts" {
 		t.Errorf("非 home 路径应原样: %q", got)
 	}
 }

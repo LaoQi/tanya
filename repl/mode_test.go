@@ -9,6 +9,7 @@ import (
 
 	"github.com/LaoQi/battlelab/agent"
 	"github.com/LaoQi/battlelab/tools/shell"
+	"github.com/LaoQi/tanya/texts"
 )
 
 var plainProf = term.Profile{TTY: true, Colors: term.LevelNone}
@@ -133,7 +134,7 @@ func TestPlainAskErrorsToStderr(t *testing.T) {
 	var out, errb syncBuf
 	st := NewStreams(&out, &errb, modePlain)
 	feedAskPath(st, plainProf)
-	st.Fail("\n"+MsgErrLineFmt+"\n", errors.New("boom"))
+	st.Fail("\n"+texts.MsgErrLineFmt+"\n", errors.New("boom"))
 	st.End()
 	if got := out.String(); got != "答案\n" {
 		t.Errorf("错误不应污染 stdout: %q", got)

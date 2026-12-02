@@ -11,6 +11,7 @@ import (
 	"github.com/LaoQi/battlelab/ctty"
 	"github.com/LaoQi/tanya/attach"
 	"github.com/LaoQi/tanya/readline"
+	"github.com/LaoQi/tanya/texts"
 )
 
 func entryOf(t *testing.T, a *agent.Agent) attach.Entry {
@@ -286,7 +287,7 @@ func TestTakeoverCanceledRequestFreesPending(t *testing.T) {
 	if got := <-res; !got.OK {
 		t.Fatalf("接管应成功: %+v", got)
 	}
-	if n := strings.Count(out.String(), MsgAttachCanceled); n != 1 {
+	if n := strings.Count(out.String(), texts.MsgAttachCanceled); n != 1 {
 		t.Fatalf("取消提示应恰好一次，实际 %d: %q", n, out.String())
 	}
 }
@@ -457,7 +458,7 @@ func TestTakeoverAppendNoticeFailureFailsHandover(t *testing.T) {
 	if errb.String() == "" {
 		t.Error("应报告写入错误")
 	}
-	if !strings.Contains(out.String(), MsgAttachTakeoverFailed) {
+	if !strings.Contains(out.String(), texts.MsgAttachTakeoverFailed) {
 		t.Errorf("应提示接管未成立: %q", out.String())
 	}
 	if err := os.Chmod(sessDir, 0o700); err != nil {

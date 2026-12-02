@@ -8,6 +8,7 @@ import (
 
 	"github.com/LaoQi/battlelab/agent"
 	"github.com/LaoQi/tanya/readline"
+	"github.com/LaoQi/tanya/texts"
 )
 
 func (r *REPL) autoArchivePrompt() {
@@ -34,17 +35,17 @@ func (r *REPL) archiveFlow(opt agent.ArchiveOptions, noneArg string) {
 		return
 	}
 	r.st.out.emit(KindNotice, formatArchivePreview(rep, opt))
-	line, cerr := r.readConfirm(MsgArchiveConfirm)
+	line, cerr := r.readConfirm(texts.MsgArchiveConfirm)
 	if errors.Is(cerr, readline.ErrTakeover) {
 		return
 	}
 	if cerr != nil && strings.TrimSpace(line) == "" {
 		r.st.out.emit(KindDecor, "\n")
-		r.st.out.emit(KindNotice, MsgArchiveCancel)
+		r.st.out.emit(KindNotice, texts.MsgArchiveCancel)
 		return
 	}
 	if !archiveConfirmed(line) {
-		r.st.out.emit(KindNotice, MsgArchiveCancel)
+		r.st.out.emit(KindNotice, texts.MsgArchiveCancel)
 		return
 	}
 	opt.DryRun = false
@@ -66,20 +67,20 @@ func archiveConfirmed(line string) bool {
 func archiveNoneText(opt agent.ArchiveOptions, arg string) string {
 	switch {
 	case opt.OlderThan > 0:
-		return fmt.Sprintf(MsgArchiveNoneWindow, arg)
+		return fmt.Sprintf(texts.MsgArchiveNoneWindow, arg)
 	case opt.Keep > 0:
-		return MsgArchiveNoneKeep
+		return texts.MsgArchiveNoneKeep
 	}
-	return MsgArchiveNone
+	return texts.MsgArchiveNone
 }
 
 func formatArchivePreview(rep agent.ArchiveReport, opt agent.ArchiveOptions) string {
 	keep := ""
 	if opt.Keep > 0 {
-		keep = fmt.Sprintf(MsgArchiveKeepTail, opt.Keep)
+		keep = fmt.Sprintf(texts.MsgArchiveKeepTail, opt.Keep)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, MsgArchivePreview, rep.Active, len(rep.Sessions), formatBytes(rep.RawBytes), keep)
+	fmt.Fprintf(&b, texts.MsgArchivePreview, rep.Active, len(rep.Sessions), formatBytes(rep.RawBytes), keep)
 	b.WriteString(formatArchiveExtras(rep))
 	return b.String()
 }
@@ -87,9 +88,9 @@ func formatArchivePreview(rep agent.ArchiveReport, opt agent.ArchiveOptions) str
 func formatArchiveReport(rep agent.ArchiveReport) string {
 	var b strings.Builder
 	if len(rep.Sessions) > 0 {
-		fmt.Fprintf(&b, MsgArchiveDone, len(rep.Sessions), filepath.Base(rep.Volume), formatBytes(rep.RawBytes), formatBytes(rep.VolumeBytes))
+		fmt.Fprintf(&b, texts.MsgArchiveDone, len(rep.Sessions), filepath.Base(rep.Volume), formatBytes(rep.RawBytes), formatBytes(rep.VolumeBytes))
 	} else {
-		b.WriteString(MsgArchiveNone)
+		b.WriteString(texts.MsgArchiveNone)
 	}
 	b.WriteString(formatArchiveExtras(rep))
 	return b.String()
@@ -98,10 +99,10 @@ func formatArchiveReport(rep agent.ArchiveReport) string {
 func formatArchiveExtras(rep agent.ArchiveReport) string {
 	var b strings.Builder
 	for _, s := range rep.Skipped {
-		fmt.Fprintf(&b, MsgArchiveSkipFmt, s.ID, s.Reason)
+		fmt.Fprintf(&b, texts.MsgArchiveSkipFmt, s.ID, s.Reason)
 	}
 	for _, f := range rep.Failed {
-		fmt.Fprintf(&b, MsgArchiveFailFmt, f.ID, f.Err)
+		fmt.Fprintf(&b, texts.MsgArchiveFailFmt, f.ID, f.Err)
 	}
 	return b.String()
 }

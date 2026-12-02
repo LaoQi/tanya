@@ -20,6 +20,7 @@ import (
 	"github.com/LaoQi/tanya/attach"
 	"github.com/LaoQi/tanya/readline"
 	"github.com/LaoQi/tanya/render/present"
+	"github.com/LaoQi/tanya/texts"
 )
 
 const DefaultToolOutputLines = 20
@@ -144,7 +145,7 @@ func Semantics(name string, palette map[string]string) theme.Semantics {
 // ValidateTheme 校验主题名（配置校验归表现层，agent 不依赖 theme）。
 func ValidateTheme(name string) error {
 	if !theme.Has(name) {
-		return fmt.Errorf(MsgBadTheme, name, strings.Join(theme.Names(), "/"))
+		return fmt.Errorf(texts.MsgBadTheme, name, strings.Join(theme.Names(), "/"))
 	}
 	return nil
 }
@@ -212,7 +213,7 @@ func (r *REPL) print(text string, kind Kind) {
 }
 
 // failErr/failText 是标准错误行的唯一动词：错误信息可能内嵌服务端返回体、路径等外部内容，
-// 一律经 errLine/errLineText 清洗，不再出现裸 fmt.Sprintf(MsgErrLineFmt...) 样板。
+// 一律经 errLine/errLineText 清洗，不再出现裸 fmt.Sprintf(texts.MsgErrLineFmt...) 样板。
 func (r *REPL) failErr(err error) {
 	r.st.err.emit(KindError, errLine(err))
 }
@@ -262,9 +263,9 @@ func turnSep(prof term.Profile, sem theme.Semantics, d time.Duration, cols int) 
 	}
 	text := time.Now().Format("15:04:05")
 	if d > 0 {
-		text += fmt.Sprintf(TurnSepDurFmt, turnDuration(d))
+		text += fmt.Sprintf(texts.TurnSepDurFmt, turnDuration(d))
 	}
-	line := fmt.Sprintf(TurnSepTimeFmt, text)
+	line := fmt.Sprintf(texts.TurnSepTimeFmt, text)
 	if cols > 0 {
 		target := cols - 1
 		if n := target - term.Width(line) - 1; n >= turnSepMinRail {
@@ -330,14 +331,14 @@ func (r *REPL) noSaveWarn() string {
 	if r.agent == nil || !r.agent.NoSave() {
 		return ""
 	}
-	return r.sem.Warn.With(r.prof).Sprint(MsgNoSaveWarn) + "\n"
+	return r.sem.Warn.With(r.prof).Sprint(texts.MsgNoSaveWarn) + "\n"
 }
 
 func (r *REPL) Run() error {
 	r.started = time.Now()
-	r.st.out.emit(KindDecor, welcomeText()+r.noSaveWarn())
+	r.st.out.emit(KindDecor, texts.Welcome(Version, BuildTime)+r.noSaveWarn())
 	if r.takeover != nil {
-		r.st.out.emit(KindNotice, fmt.Sprintf(MsgAttachTakenOverFmt, r.takeover.Session, homePath(r.takeover.Workspace)))
+		r.st.out.emit(KindNotice, fmt.Sprintf(texts.MsgAttachTakenOverFmt, r.takeover.Session, texts.HomePath(r.takeover.Workspace)))
 	}
 	if r.resumeID != "" {
 		r.st.out.emit(KindNotice, r.loadNotice(r.resumeID))
@@ -383,7 +384,7 @@ func (r *REPL) Run() error {
 		}
 		if text, ok := dialogueText(line); ok {
 			if text == "" {
-				r.st.out.emit(KindNotice, MsgDialogueEmpty)
+				r.st.out.emit(KindNotice, texts.MsgDialogueEmpty)
 				continue
 			}
 			if r.blockArchiveReadOnly() {
@@ -459,7 +460,7 @@ func (r *REPL) afterTurn() {
 		r.nextInput = ""
 	}
 	if h.Failed {
-		r.failText(fmt.Sprintf(MsgHandoffFailedFmt, h.Err, homePath(h.Workspace)))
+		r.failText(fmt.Sprintf(texts.MsgHandoffFailedFmt, h.Err, texts.HomePath(h.Workspace)))
 		return
 	}
 	r.st.out.emit(KindDecor, handoffText(farewellInfo{
@@ -484,9 +485,9 @@ func (r *REPL) afterTurn() {
 }
 
 func handoffText(info farewellInfo, h agent.Handoff) string {
-	out := farewellText(info) + fmt.Sprintf(MsgHandoffBlockFmt, h.NewID, strings.Count(h.Summary, "\n")+1)
+	out := farewellText(info) + fmt.Sprintf(texts.MsgHandoffBlockFmt, h.NewID, strings.Count(h.Summary, "\n")+1)
 	if h.Workspace != h.OldWorkspace {
-		out += fmt.Sprintf(MsgHandoffWsFmt, homePath(h.OldWorkspace), homePath(h.Workspace))
+		out += fmt.Sprintf(texts.MsgHandoffWsFmt, texts.HomePath(h.OldWorkspace), texts.HomePath(h.Workspace))
 	}
 	return out
 }
@@ -496,7 +497,7 @@ func (r *REPL) handleNext(args []string) {
 		return
 	}
 	if id, ok := r.agent.ArchiveReadOnly(); ok {
-		r.st.out.emit(KindNotice, fmt.Sprintf(MsgHandoffReadOnlyFmt, id))
+		r.st.out.emit(KindNotice, fmt.Sprintf(texts.MsgHandoffReadOnlyFmt, id))
 		return
 	}
 	r.nextInput = strings.TrimSpace(strings.Join(args, " "))
@@ -504,7 +505,7 @@ func (r *REPL) handleNext(args []string) {
 	r.ask(agent.MsgHandoffPrompt)
 	if r.nextPending {
 		r.nextPending, r.nextInput = false, ""
-		r.st.out.emit(KindNotice, MsgHandoffNone)
+		r.st.out.emit(KindNotice, texts.MsgHandoffNone)
 	}
 }
 
@@ -533,10 +534,10 @@ func (r *REPL) handleCommand(line string) bool {
 	case "/exit", "/quit":
 		return true
 	case "/help":
-		r.st.out.emit(KindNotice, helpText)
+		r.st.out.emit(KindNotice, texts.HelpText)
 	case "/new":
 		r.agent.NewSession()
-		r.st.out.emit(KindNotice, MsgNewSession)
+		r.st.out.emit(KindNotice, texts.MsgNewSession)
 		r.refreshState()
 	case "/switch":
 		r.handleSwitch(parts[1:])
@@ -566,22 +567,22 @@ func (r *REPL) handleCommand(line string) bool {
 		r.handleExport(parts[1:])
 	case "/model":
 		if len(parts) < 2 {
-			r.st.out.emitText(KindNotice, fmt.Sprintf(MsgCurModel, r.agent.Model()))
+			r.st.out.emitText(KindNotice, fmt.Sprintf(texts.MsgCurModel, r.agent.Model()))
 			models, err := r.agent.ListModels()
 			if err != nil {
-				r.st.err.emitText(KindError, fmt.Sprintf(MsgModelsFail, err))
+				r.st.err.emitText(KindError, fmt.Sprintf(texts.MsgModelsFail, err))
 				break
 			}
 			if len(models) == 0 {
-				r.st.out.emit(KindNotice, MsgModelsEmpty)
+				r.st.out.emit(KindNotice, texts.MsgModelsEmpty)
 				break
 			}
 			var b strings.Builder
-			b.WriteString(MsgModelsHead)
+			b.WriteString(texts.MsgModelsHead)
 			for _, m := range models {
-				mark := MsgMarkPlain
+				mark := texts.MsgMarkPlain
 				if m == r.agent.Model() {
-					mark = MsgMarkCurrent
+					mark = texts.MsgMarkCurrent
 				}
 				fmt.Fprintf(&b, "%s%s\n", mark, term.OneLine(m))
 			}
@@ -609,15 +610,15 @@ func (r *REPL) blockArchiveReadOnly() bool {
 	if !ok {
 		return false
 	}
-	r.st.out.emit(KindNotice, fmt.Sprintf(MsgArchiveReadOnlyFmt, id))
+	r.st.out.emit(KindNotice, fmt.Sprintf(texts.MsgArchiveReadOnlyFmt, id))
 	return true
 }
 
 func (r *REPL) loadNotice(id string) string {
 	if aid, ok := r.agent.ArchiveReadOnly(); ok && aid == id {
-		return fmt.Sprintf(MsgLoadArchived, id)
+		return fmt.Sprintf(texts.MsgLoadArchived, id)
 	}
-	return fmt.Sprintf(MsgLoadedSess, id)
+	return fmt.Sprintf(texts.MsgLoadedSess, id)
 }
 
 func (r *REPL) archiveInteractive() bool {
@@ -632,7 +633,7 @@ func (r *REPL) readConfirm(prompt string) (string, error) {
 
 func (r *REPL) handleArchive(args []string) {
 	if !r.archiveInteractive() {
-		r.st.out.emit(KindNotice, MsgArchiveOnlyTTY)
+		r.st.out.emit(KindNotice, texts.MsgArchiveOnlyTTY)
 		return
 	}
 	arg := strings.TrimSpace(strings.Join(args, " "))
@@ -654,9 +655,9 @@ func (r *REPL) handleFork() {
 		r.failErr(err)
 		return
 	}
-	out := fmt.Sprintf(MsgForkDone, id, inherited)
+	out := fmt.Sprintf(texts.MsgForkDone, id, inherited)
 	if r.agent.NoSave() {
-		out += MsgForkNoSave
+		out += texts.MsgForkNoSave
 	}
 	r.st.out.emit(KindNotice, out)
 	r.refreshState()
@@ -667,11 +668,11 @@ func (r *REPL) handleExport(args []string) {
 		return
 	}
 	if len(args) == 0 {
-		r.st.out.emit(KindNotice, MsgExportUsage)
+		r.st.out.emit(KindNotice, texts.MsgExportUsage)
 		return
 	}
 	if len(args) > 1 {
-		r.st.err.emit(KindError, MsgExportTooManyArgs)
+		r.st.err.emit(KindError, texts.MsgExportTooManyArgs)
 		return
 	}
 	path := args[0]
@@ -683,7 +684,7 @@ func (r *REPL) handleExport(args []string) {
 		r.failErr(err)
 		return
 	}
-	r.st.out.emit(KindNotice, fmt.Sprintf(MsgExportDone, n, homePath(path)))
+	r.st.out.emit(KindNotice, fmt.Sprintf(texts.MsgExportDone, n, texts.HomePath(path)))
 }
 
 func (r *REPL) handleSwitch(args []string) {
@@ -692,7 +693,7 @@ func (r *REPL) handleSwitch(args []string) {
 	}
 	from := r.agent.Workspace()
 	if len(args) == 0 {
-		r.st.out.emitText(KindNotice, fmt.Sprintf(MsgSwitchUsage, homePath(from)))
+		r.st.out.emitText(KindNotice, fmt.Sprintf(texts.MsgSwitchUsage, texts.HomePath(from)))
 		return
 	}
 	retired := r.farewellData()
@@ -701,9 +702,9 @@ func (r *REPL) handleSwitch(args []string) {
 		return
 	}
 	to := r.agent.Workspace()
-	out := fmt.Sprintf(MsgSwitchDone, homePath(from), homePath(to))
+	out := fmt.Sprintf(texts.MsgSwitchDone, texts.HomePath(from), texts.HomePath(to))
 	if dir, ok := r.agent.SessionDir(); ok {
-		out += fmt.Sprintf(MsgSwitchDir, homePath(dir))
+		out += fmt.Sprintf(texts.MsgSwitchDir, texts.HomePath(dir))
 	}
 	r.st.out.emit(KindDecor, farewellText(retired))
 	r.st.out.emitText(KindNotice, out)
@@ -714,12 +715,12 @@ func (r *REPL) handleSwitch(args []string) {
 func (r *REPL) handleTheme(args []string) {
 	if len(args) == 0 {
 		var b strings.Builder
-		fmt.Fprintf(&b, MsgCurTheme, r.sch.Name)
-		b.WriteString(MsgThemeHead)
+		fmt.Fprintf(&b, texts.MsgCurTheme, r.sch.Name)
+		b.WriteString(texts.MsgThemeHead)
 		for _, n := range theme.Names() {
-			mark := MsgMarkPlain
+			mark := texts.MsgMarkPlain
 			if n == r.sch.Name {
-				mark = MsgMarkCurrent
+				mark = texts.MsgMarkCurrent
 			}
 			if s, ok := theme.Lookup(n); ok {
 				fmt.Fprintf(&b, "%s%s  %s\n", mark, s.Name, s.Desc)
@@ -730,12 +731,12 @@ func (r *REPL) handleTheme(args []string) {
 	}
 	s, ok := theme.Lookup(args[0])
 	if !ok {
-		bad := fmt.Sprintf(MsgBadTheme, args[0], strings.Join(theme.Names(), "/"))
+		bad := fmt.Sprintf(texts.MsgBadTheme, args[0], strings.Join(theme.Names(), "/"))
 		r.failText(bad)
 		return
 	}
 	r.applyTheme(s)
-	r.st.out.emit(KindNotice, fmt.Sprintf(MsgThemeSet, s.Name, s.Desc))
+	r.st.out.emit(KindNotice, fmt.Sprintf(texts.MsgThemeSet, s.Name, s.Desc))
 	r.printThemeSample()
 }
 
@@ -801,9 +802,9 @@ func (r *REPL) applyTheme(s theme.Scheme) {
 func (r *REPL) handleThink(args []string) {
 	if len(args) == 0 {
 		if cur := r.agent.ReasoningEffort(); cur == "" {
-			r.st.out.emit(KindNotice, MsgThinkUnset)
+			r.st.out.emit(KindNotice, texts.MsgThinkUnset)
 		} else {
-			r.st.out.emit(KindNotice, fmt.Sprintf(MsgCurEffort, cur))
+			r.st.out.emit(KindNotice, fmt.Sprintf(texts.MsgCurEffort, cur))
 		}
 		return
 	}
@@ -812,16 +813,16 @@ func (r *REPL) handleThink(args []string) {
 		return
 	}
 	if cur := r.agent.ReasoningEffort(); cur == "" {
-		r.st.out.emit(KindNotice, MsgEffortOff)
+		r.st.out.emit(KindNotice, texts.MsgEffortOff)
 	} else {
-		r.st.out.emit(KindNotice, fmt.Sprintf(MsgEffortSet, cur))
+		r.st.out.emit(KindNotice, fmt.Sprintf(texts.MsgEffortSet, cur))
 	}
 }
 
 func (r *REPL) showHistory(args []string) {
 	msgs := r.agent.History()
 	if len(msgs) == 0 {
-		r.st.out.emit(KindNotice, MsgNoHistoryMsg)
+		r.st.out.emit(KindNotice, texts.MsgNoHistoryMsg)
 		return
 	}
 	if len(args) > 0 {
@@ -831,7 +832,7 @@ func (r *REPL) showHistory(args []string) {
 		}
 		n, err := strconv.Atoi(args[0])
 		if err != nil || n > len(msgs) {
-			r.st.err.emit(KindError, fmt.Sprintf(MsgInvalidIndex, len(msgs), len(msgs)))
+			r.st.err.emit(KindError, fmt.Sprintf(texts.MsgInvalidIndex, len(msgs), len(msgs)))
 			return
 		}
 		switch {
@@ -853,7 +854,7 @@ func (r *REPL) showHistory(args []string) {
 // 便于接着 /history <n> 看全文。
 func (r *REPL) printHistoryList(msgs []agent.Message) {
 	var b strings.Builder
-	fmt.Fprintf(&b, MsgTotalMsgs, len(msgs))
+	fmt.Fprintf(&b, texts.MsgTotalMsgs, len(msgs))
 	cols := r.termCols()
 	for i, m := range msgs {
 		b.WriteString(historyLine(i+1, m, cols))
@@ -879,9 +880,9 @@ func (r *REPL) printHistoryFullRange(msgs []agent.Message, start int, head strin
 // historyTotalHead 给完整渲染的头行文案：片段短于总数时标注只显示了最近若干条。
 func historyTotalHead(shown, total int) string {
 	if shown < total {
-		return fmt.Sprintf(MsgTotalMsgsTailFmt, total, shown)
+		return fmt.Sprintf(texts.MsgTotalMsgsTailFmt, total, shown)
 	}
-	return fmt.Sprintf(MsgTotalMsgs, total)
+	return fmt.Sprintf(texts.MsgTotalMsgs, total)
 }
 
 func historyLabel(m agent.Message) string {
@@ -903,7 +904,7 @@ func historyText(m agent.Message) string {
 		for i, tc := range m.ToolCalls {
 			names[i] = tc.Function.Name
 		}
-		return fmt.Sprintf(MsgCallLabel, strings.Join(names, ", "))
+		return fmt.Sprintf(texts.MsgCallLabel, strings.Join(names, ", "))
 	}
 	return m.Content
 }
@@ -963,15 +964,15 @@ func (r *REPL) printHistoryReasoning(m agent.Message) {
 		return
 	}
 	if !r.mdEnabled() {
-		r.st.out.emit(KindNotice, reasonRuleLeft+MsgReasonHead+reasonRuleRight+"\n")
+		r.st.out.emit(KindNotice, texts.ReasonRuleLeft+texts.MsgReasonHead+texts.ReasonRuleRight+"\n")
 		r.st.out.emitText(KindNotice, text+"\n")
 		return
 	}
-	r.print(reasonSep(r.sem, r.prof, MsgReasonHead, 0), KindReasoning)
+	r.print(reasonSep(r.sem, r.prof, texts.MsgReasonHead, 0), KindReasoning)
 	for _, blk := range mdBlocks(text, r.view.width()) {
 		r.print(r.rend.Block(blk), KindReasoning)
 	}
-	r.print(reasonSep(r.sem, r.prof, MsgReasonTail, 0), KindReasoning)
+	r.print(reasonSep(r.sem, r.prof, texts.MsgReasonTail, 0), KindReasoning)
 }
 
 // printHistoryHead 把消息头（#N 角色）按一级标题渲染——`#` 与序号连写不构成 markdown 标题语法，
@@ -1010,7 +1011,7 @@ func (r *REPL) loadSessionInteractive() {
 		return
 	}
 	if len(list) == 0 {
-		r.st.out.emit(KindNotice, MsgNoSessions)
+		r.st.out.emit(KindNotice, texts.MsgNoSessions)
 		return
 	}
 	idx, ok, keys := pickSession(r.con, list, r.st.out, r.sem, r.prof)
@@ -1018,7 +1019,7 @@ func (r *REPL) loadSessionInteractive() {
 		idx, ok = pickByNumber(list, r.st.out, r.termCols())
 	}
 	if !ok || idx < 0 {
-		r.st.out.emit(KindNotice, MsgCancelled)
+		r.st.out.emit(KindNotice, texts.MsgCancelled)
 		return
 	}
 	if err := r.agent.LoadSession(list[idx].ID); err != nil {
@@ -1032,6 +1033,6 @@ func (r *REPL) loadSessionInteractive() {
 
 func (r *REPL) warnLegacyPrompt() {
 	if r.agent.LegacyPrompt() {
-		r.st.out.emit(KindNotice, MsgLegacyHint)
+		r.st.out.emit(KindNotice, texts.MsgLegacyHint)
 	}
 }

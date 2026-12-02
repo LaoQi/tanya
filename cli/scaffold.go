@@ -1,4 +1,4 @@
-package workspace
+package cli
 
 import (
 	"errors"
@@ -8,37 +8,30 @@ import (
 	"strings"
 
 	"github.com/LaoQi/battlelab/agent"
+	"github.com/LaoQi/tanya/texts"
 )
+
+type scaffoldAction uint8
 
 const (
-	MsgInitFailFmt      = "初始化失败 %s: %w"
-	MsgInitNotDir       = "已存在但不是目录"
-	MsgInitNotFile      = "已存在但不是普通文件"
-	MsgInitSkipDeclined = "如需：echo '*' > .tanya/.gitignore"
-	MsgInitNoLocalDir   = "初始化需要本地会话目录名（Config.LocalDir 为空）"
+	scaffoldCreated scaffoldAction = iota
+	scaffoldExists
+	scaffoldSkipped
 )
 
-type InitAction uint8
-
-const (
-	InitCreated InitAction = iota
-	InitExists
-	InitSkipped
-)
-
-type InitEntry struct {
+type scaffoldEntry struct {
 	Path   string
-	Action InitAction
+	Action scaffoldAction
 	Reason string
 }
 
-type InitReport struct {
+type scaffoldReport struct {
 	Workspace  string
-	Entries    []InitEntry
+	Entries    []scaffoldEntry
 	SessionDir string
 }
 
-type InitOptions struct {
+type scaffoldOptions struct {
 	ConfirmIgnore func() bool
 }
 
@@ -55,36 +48,36 @@ const readmeFileContent = `# .tanya
 会话记录删除后无法恢复。会话数据仅供本地使用，建议以 .tanya/.gitignore（内容 *）忽略，避免进入版本库。
 `
 
-func InitWorkspace(cfg *agent.Config, o InitOptions) (*InitReport, error) {
+func scaffoldWorkspace(cfg *agent.Config, o scaffoldOptions) (*scaffoldReport, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return nil, err
 	}
-	rep := &InitReport{Workspace: cwd}
+	rep := &scaffoldReport{Workspace: cwd}
 
 	if strings.TrimSpace(cfg.LocalDir) == "" {
-		return nil, errors.New(MsgInitNoLocalDir)
+		return nil, errors.New(texts.MsgInitNoLocalDir)
 	}
 	local := filepath.Join(cwd, cfg.LocalDir)
-	e, err := ensureDir(filepath.Join(local, "sessions"))
+	e, err := ensureInitDir(filepath.Join(local, "sessions"))
 	if err != nil {
 		return nil, err
 	}
 	rep.Entries = append(rep.Entries, e)
 
-	e, err = ensureFile(filepath.Join(local, "README"), readmeFileContent)
+	e, err = ensureInitFile(filepath.Join(local, "README"), readmeFileContent)
 	if err != nil {
 		return nil, err
 	}
 	rep.Entries = append(rep.Entries, e)
 
-	e, err = ensureFile(filepath.Join(cwd, "AGENTS.md"), agentsSkeleton(filepath.Base(cwd)))
+	e, err = ensureInitFile(filepath.Join(cwd, "AGENTS.md"), agentsSkeleton(filepath.Base(cwd)))
 	if err != nil {
 		return nil, err
 	}
 	rep.Entries = append(rep.Entries, e)
 
-	e, err = initIgnore(filepath.Join(local, ".gitignore"), o.ConfirmIgnore)
+	e, err = scaffoldIgnore(filepath.Join(local, ".gitignore"), o.ConfirmIgnore)
 	if err != nil {
 		return nil, err
 	}
@@ -94,66 +87,66 @@ func InitWorkspace(cfg *agent.Config, o InitOptions) (*InitReport, error) {
 	return rep, nil
 }
 
-func initIgnore(path string, confirm func() bool) (InitEntry, error) {
-	e := InitEntry{Path: path}
+func scaffoldIgnore(path string, confirm func() bool) (scaffoldEntry, error) {
+	e := scaffoldEntry{Path: path}
 	if fi, err := os.Stat(path); err == nil {
 		if fi.Mode().IsRegular() {
-			e.Action = InitExists
+			e.Action = scaffoldExists
 			return e, nil
 		}
-		return e, fmt.Errorf(MsgInitFailFmt, path, errors.New(MsgInitNotFile))
+		return e, fmt.Errorf(texts.MsgInitFailFmt, path, errors.New(texts.MsgInitNotFile))
 	}
 	if confirm == nil {
-		return ensureFile(path, ignoreFileContent)
+		return ensureInitFile(path, ignoreFileContent)
 	}
 	if !confirm() {
-		e.Action = InitSkipped
-		e.Reason = MsgInitSkipDeclined
+		e.Action = scaffoldSkipped
+		e.Reason = texts.MsgInitSkipDeclined
 		return e, nil
 	}
-	return ensureFile(path, ignoreFileContent)
+	return ensureInitFile(path, ignoreFileContent)
 }
 
-func ensureDir(path string) (InitEntry, error) {
-	e := InitEntry{Path: path}
+func ensureInitDir(path string) (scaffoldEntry, error) {
+	e := scaffoldEntry{Path: path}
 	fi, err := os.Stat(path)
 	switch {
 	case err == nil && fi.IsDir():
-		e.Action = InitExists
+		e.Action = scaffoldExists
 		return e, nil
 	case err == nil:
-		return e, fmt.Errorf(MsgInitFailFmt, path, errors.New(MsgInitNotDir))
+		return e, fmt.Errorf(texts.MsgInitFailFmt, path, errors.New(texts.MsgInitNotDir))
 	case !os.IsNotExist(err):
-		return e, fmt.Errorf(MsgInitFailFmt, path, err)
+		return e, fmt.Errorf(texts.MsgInitFailFmt, path, err)
 	}
 	if err := os.MkdirAll(path, 0o755); err != nil {
-		return e, fmt.Errorf(MsgInitFailFmt, path, err)
+		return e, fmt.Errorf(texts.MsgInitFailFmt, path, err)
 	}
-	e.Action = InitCreated
+	e.Action = scaffoldCreated
 	return e, nil
 }
 
-func ensureFile(path, content string) (InitEntry, error) {
-	e := InitEntry{Path: path}
+func ensureInitFile(path, content string) (scaffoldEntry, error) {
+	e := scaffoldEntry{Path: path}
 	fi, err := os.Stat(path)
 	switch {
 	case err == nil && fi.Mode().IsRegular():
-		e.Action = InitExists
+		e.Action = scaffoldExists
 		return e, nil
 	case err == nil:
-		return e, fmt.Errorf(MsgInitFailFmt, path, errors.New(MsgInitNotFile))
+		return e, fmt.Errorf(texts.MsgInitFailFmt, path, errors.New(texts.MsgInitNotFile))
 	case !os.IsNotExist(err):
-		return e, fmt.Errorf(MsgInitFailFmt, path, err)
+		return e, fmt.Errorf(texts.MsgInitFailFmt, path, err)
 	}
 	if dir := filepath.Dir(path); dir != "" {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return e, fmt.Errorf(MsgInitFailFmt, path, err)
+			return e, fmt.Errorf(texts.MsgInitFailFmt, path, err)
 		}
 	}
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		return e, fmt.Errorf(MsgInitFailFmt, path, err)
+		return e, fmt.Errorf(texts.MsgInitFailFmt, path, err)
 	}
-	e.Action = InitCreated
+	e.Action = scaffoldCreated
 	return e, nil
 }
 

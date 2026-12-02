@@ -16,6 +16,7 @@ import (
 	"github.com/LaoQi/battlelab/agent"
 	"github.com/LaoQi/tanya/attach"
 	"github.com/LaoQi/tanya/render/term"
+	"github.com/LaoQi/tanya/texts"
 )
 
 func sseToolArgs(w http.ResponseWriter, id, name, args string) {
@@ -173,7 +174,7 @@ func TestHandleNextWithoutHandoff(t *testing.T) {
 	r, out, _ := newTestREPLAgent(t, a, newFakeTerm())
 	r.handleCommand("/next 先跑测试")
 	got := term.Strip(out.String())
-	if !strings.Contains(got, MsgHandoffNone) {
+	if !strings.Contains(got, texts.MsgHandoffNone) {
 		t.Errorf("未交接应提示: %q", got)
 	}
 	if strings.Contains(got, "已移交新会话") {
@@ -283,7 +284,7 @@ func TestHandleNextRejectsArchiveReadOnly(t *testing.T) {
 	r.handleCommand("/load 20260101-010000")
 	out.Reset()
 	errb.Reset()
-	want := fmt.Sprintf(MsgHandoffReadOnlyFmt, "20260101-010000")
+	want := fmt.Sprintf(texts.MsgHandoffReadOnlyFmt, "20260101-010000")
 	if exit := r.handleCommand("/next"); exit {
 		t.Fatal("不应退出")
 	}
@@ -344,7 +345,7 @@ func TestHandoffBlockTextExact(t *testing.T) {
 	if newID == "" || newID == oldID {
 		t.Fatalf("应交接到新会话: %q → %q", oldID, newID)
 	}
-	if want := fmt.Sprintf(MsgHandoffBlockFmt, newID, 2); !strings.Contains(got, want) {
+	if want := fmt.Sprintf(texts.MsgHandoffBlockFmt, newID, 2); !strings.Contains(got, want) {
 		t.Errorf("收尾块应含 %q（摘要两行）: %q", want, got)
 	}
 	if want := fmt.Sprintf("会话 %s · 时长 ", oldID); !strings.Contains(got, want) {
@@ -353,7 +354,7 @@ func TestHandoffBlockTextExact(t *testing.T) {
 	if !strings.Contains(got, "用量 无（未收到 API usage）") {
 		t.Errorf("收尾块应含用量行: %q", got)
 	}
-	if !strings.Contains(got, fmt.Sprintf(MsgFarewellFileFmt, oldFile)) {
+	if !strings.Contains(got, fmt.Sprintf(texts.MsgFarewellFileFmt, oldFile)) {
 		t.Errorf("收尾块应含旧会话文件行: %q", got)
 	}
 }
@@ -367,7 +368,7 @@ func TestHandoffBlockNoSave(t *testing.T) {
 	r, out, _ := newTestREPLAgent(t, a, newFakeTerm())
 	r.handleCommand("/next")
 	got := term.Strip(out.String())
-	if !strings.Contains(got, MsgFarewellNoFile) {
+	if !strings.Contains(got, texts.MsgFarewellNoFile) {
 		t.Errorf("-n 收尾块应提示未写入: %q", got)
 	}
 	if strings.Contains(got, ".jsonl") {
@@ -453,7 +454,7 @@ func TestNextSessionSwitchesWorkspace(t *testing.T) {
 		t.Fatalf("交接不应报错: %q", got)
 	}
 	text := term.Strip(out.String())
-	if !strings.Contains(text, "工作区已切换: "+homePath(from)+" → "+homePath(dirB)) {
+	if !strings.Contains(text, "工作区已切换: "+texts.HomePath(from)+" → "+texts.HomePath(dirB)) {
 		t.Errorf("收尾块应打印工作区切换: %q", text)
 	}
 	if a.Workspace() != dirB {
@@ -499,7 +500,7 @@ func TestNextSessionWorkspaceFailedAborts(t *testing.T) {
 	r.ask("干活")
 
 	text := term.Strip(errb.String())
-	if !strings.Contains(text, "本次交接未成立") || !strings.Contains(text, homePath(from)) {
+	if !strings.Contains(text, "本次交接未成立") || !strings.Contains(text, texts.HomePath(from)) {
 		t.Fatalf("应报告交接未成立并标出当前工作区: %q", text)
 	}
 	if strings.Contains(term.Strip(out.String()), "已移交新会话") {
@@ -551,7 +552,7 @@ func TestHandleNextWorkspaceFailedKeepsPrompt(t *testing.T) {
 	if !strings.Contains(term.Strip(errb.String()), "本次交接未成立") {
 		t.Errorf("应报告交接未成立: %q", errb.String())
 	}
-	if got := term.Strip(out.String()); strings.Contains(got, MsgHandoffNone) {
+	if got := term.Strip(out.String()); strings.Contains(got, texts.MsgHandoffNone) {
 		t.Errorf("失败路径不应再提示未生成摘要: %q", got)
 	}
 	if n.Load() != 3 {

@@ -122,7 +122,7 @@
 | `agent/session.go` `scanSessionFile` | `bufio.Scanner` + 行上限常量 `MaxSessionLineBytes`（**P0 已实施**：原为硬编码 1 MB，内联图单图即可越界 → 会让列表条数与摘要静默残缺；现为 64 MiB，`TestScanSessionFileHandlesLargeImageLine` 用 2 MB 单行守护） | 已修 |
 | `agent/session_archive.go` `archive` | `zip.Deflate`，条目 = `<id>.jsonl` | 内联图自动进卷（base64 压缩收益有限） |
 | `agent/session.go` `sessionSummaryRunes` | 摘要取首条 `user` 的 `Content` | 纯图消息摘要为空（需回落占位） |
-| `repl/dispatch.go` / `repl/completer.go` `slashCommands` / `repl/messages.go` help | 命令面三处同步（`TestSlashCommandsAllHandled` 守护） | `/image` 必须三处同时登记 |
+| `repl/dispatch.go` / `repl/completer.go` `slashCommands` / `texts/HelpText` | 命令面三处同步（`TestSlashCommandsAllHandled` 守护） | `/image` 必须三处同时登记 |
 | `repl/repl.go` `showHistory` / `printHistoryFull` | 用户消息按文本渲染 | 需占位显示而非内联数据 |
 | `config` 包 | `agent.Config`（13 项，零加载机制）+ `config.UI`（inline） | 新键的分层落点（§4.4） |
 

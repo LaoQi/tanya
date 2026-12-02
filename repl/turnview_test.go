@@ -11,6 +11,7 @@ import (
 
 	"github.com/LaoQi/battlelab/agent"
 	"github.com/LaoQi/battlelab/tools/shell"
+	"github.com/LaoQi/tanya/texts"
 )
 
 func TestTurnSepTimeOnly(t *testing.T) {
@@ -228,12 +229,12 @@ func TestTurnEndSettlesMarkdown(t *testing.T) {
 func TestTurnInterruptAndErrorPaths(t *testing.T) {
 	r, out, errb := newTestREPLNonTTY(t, newFakeTerm())
 	r.beginTurn(nil).End(&agent.InterruptError{})
-	if !strings.Contains(errb.String(), MsgInterruptBare) {
+	if !strings.Contains(errb.String(), texts.MsgInterruptBare) {
 		t.Errorf("裸中断应写 stderr: %q", errb.String())
 	}
 	r2, _, errb2 := newTestREPLNonTTY(t, newFakeTerm())
 	r2.beginTurn(nil).End(&agent.InterruptError{Kept: true})
-	if !strings.Contains(errb2.String(), MsgInterruptKept) {
+	if !strings.Contains(errb2.String(), texts.MsgInterruptKept) {
 		t.Errorf("保留式中断应写 stderr: %q", errb2.String())
 	}
 	r3, out3, errb3 := newTestREPLNonTTY(t, newFakeTerm())

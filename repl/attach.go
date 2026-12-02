@@ -11,6 +11,7 @@ import (
 	"github.com/LaoQi/battlelab/agent"
 	"github.com/LaoQi/tanya/attach"
 	"github.com/LaoQi/tanya/readline"
+	"github.com/LaoQi/tanya/texts"
 )
 
 // handover 是一次进行中的接管请求：主循环在交接点交付结果，serve goroutine 写出并回报。
@@ -51,7 +52,7 @@ func (r *REPL) startAttach() {
 	r.snapshot()
 	srv, err := attach.Serve(dir, os.Getpid(), r)
 	if err != nil {
-		r.st.out.emit(KindNotice, MsgAttachDisabled)
+		r.st.out.emit(KindNotice, texts.MsgAttachDisabled)
 		return
 	}
 	r.attachSrv = srv
@@ -291,7 +292,7 @@ func (r *REPL) reportGone() {
 	r.takeGone -= n
 	r.takeMu.Unlock()
 	for i := 0; i < n; i++ {
-		r.st.out.emit(KindNotice, MsgAttachCanceled)
+		r.st.out.emit(KindNotice, texts.MsgAttachCanceled)
 	}
 }
 
@@ -343,18 +344,18 @@ func (r *REPL) settleTakeover() bool {
 	case <-h.gone:
 		r.clearHandover(h)
 		close(h.abort)
-		r.rollbackTakeover(h, MsgAttachCanceled)
+		r.rollbackTakeover(h, texts.MsgAttachCanceled)
 		return false
 	}
 	if err := <-h.outcome; err != nil || !res.OK {
 		r.clearHandover(h)
-		r.rollbackTakeover(h, MsgAttachTakeoverFailed)
+		r.rollbackTakeover(h, texts.MsgAttachTakeoverFailed)
 		return false
 	}
 	r.clearHandover(h)
 	r.stopAttach()
 	r.farewell()
-	r.st.out.emit(KindDecor, MsgAttachHandedOver)
+	r.st.out.emit(KindDecor, texts.MsgAttachHandedOver)
 	return true
 }
 

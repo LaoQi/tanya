@@ -1,6 +1,7 @@
 package repl
 
 import (
+	"github.com/LaoQi/tanya/texts"
 	"os"
 	"path/filepath"
 	"strings"
@@ -71,8 +72,8 @@ func TestExportListedInCompletions(t *testing.T) {
 	if !found {
 		t.Error("/export 应登记在 slashCommands")
 	}
-	if !strings.Contains(helpText, "/export") {
-		t.Error("helpText 应列出 /export")
+	if !strings.Contains(texts.HelpText, "/export") {
+		t.Error("texts.HelpText 应列出 /export")
 	}
 }
 

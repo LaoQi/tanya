@@ -11,6 +11,7 @@ import (
 	"github.com/LaoQi/battlelab/agent"
 	"github.com/LaoQi/tanya/readline"
 	"github.com/LaoQi/tanya/render/term"
+	"github.com/LaoQi/tanya/texts"
 )
 
 const replSampleSession = `{"role":"system","content":"sys"}
@@ -110,10 +111,10 @@ func TestHandleCommandArchiveNonInteractive(t *testing.T) {
 	check := func(t *testing.T, r *REPL, out *syncBuf) {
 		t.Helper()
 		r.handleCommand("/archive")
-		if !strings.Contains(out.String(), MsgArchiveOnlyTTY) {
+		if !strings.Contains(out.String(), texts.MsgArchiveOnlyTTY) {
 			t.Errorf("非交互环境应提示不可用: %q", out.String())
 		}
-		if strings.Contains(out.String(), MsgArchiveConfirm) {
+		if strings.Contains(out.String(), texts.MsgArchiveConfirm) {
 			t.Errorf("非交互环境不应询问: %q", out.String())
 		}
 	}
@@ -153,7 +154,7 @@ func TestHandleCommandArchive(t *testing.T) {
 	r, dev, out, errb := newArchiveREPL(t, a, typed("y")...)
 
 	r.handleCommand("/archive")
-	if !strings.Contains(out.String(), MsgArchiveNoneKeep) {
+	if !strings.Contains(out.String(), texts.MsgArchiveNoneKeep) {
 		t.Errorf("空目录应提示无候选: %q", out.String())
 	}
 
@@ -168,7 +169,7 @@ func TestHandleCommandArchive(t *testing.T) {
 	if !strings.Contains(got, "保留最近 16 个") {
 		t.Errorf("无参预览应报保留数: %q", got)
 	}
-	if !strings.Contains(got, MsgArchiveConfirm) {
+	if !strings.Contains(got, texts.MsgArchiveConfirm) {
 		t.Errorf("应询问确认: %q", got)
 	}
 	if !strings.Contains(got, "已归档 1 个会话") {
@@ -190,7 +191,7 @@ func TestHandleCommandArchive(t *testing.T) {
 
 	out.Reset()
 	r.handleCommand("/archive")
-	if !strings.Contains(out.String(), MsgArchiveNoneKeep) {
+	if !strings.Contains(out.String(), texts.MsgArchiveNoneKeep) {
 		t.Errorf("已归档的会话不应重复归档: %q", out.String())
 	}
 
@@ -280,10 +281,10 @@ func TestSessRowArchivedMark(t *testing.T) {
 	var out syncBuf
 	pickByNumber(list, NewStreams(&out, &syncBuf{}, modeRich).out, 0)
 	got := out.String()
-	if !strings.Contains(got, SessArchMark+"归档会话") {
+	if !strings.Contains(got, texts.SessArchMark+"归档会话") {
 		t.Errorf("归档项摘要应带标记: %q", got)
 	}
-	if strings.Contains(got, SessArchMark+"活动会话") {
+	if strings.Contains(got, texts.SessArchMark+"活动会话") {
 		t.Errorf("活动项不应带标记: %q", got)
 	}
 }
@@ -310,13 +311,13 @@ func TestHandleCommandArchiveEnterDefaultsYes(t *testing.T) {
 
 	r.handleCommand("/archive")
 	got := out.String()
-	if !strings.Contains(got, MsgArchiveConfirm) {
+	if !strings.Contains(got, texts.MsgArchiveConfirm) {
 		t.Errorf("应询问确认: %q", got)
 	}
 	if !strings.Contains(got, "已归档 1 个会话") {
 		t.Errorf("回车应视为同意并归档: %q", got)
 	}
-	if strings.Contains(got, MsgArchiveCancel) {
+	if strings.Contains(got, texts.MsgArchiveCancel) {
 		t.Errorf("回车不应取消: %q", got)
 	}
 	if errb.String() != "" {
@@ -345,10 +346,10 @@ func TestHandleCommandArchiveCancel(t *testing.T) {
 	if !strings.Contains(got, "当前活跃会话 ") || !strings.Contains(got, "将归档 1 个（约 ") {
 		t.Errorf("应先出预览（含活跃会话数）: %q", got)
 	}
-	if !strings.Contains(got, MsgArchiveConfirm) {
+	if !strings.Contains(got, texts.MsgArchiveConfirm) {
 		t.Errorf("应询问确认: %q", got)
 	}
-	if !strings.Contains(got, MsgArchiveCancel) {
+	if !strings.Contains(got, texts.MsgArchiveCancel) {
 		t.Errorf("拒绝后应提示取消: %q", got)
 	}
 	if strings.Contains(got, "已归档") {
@@ -411,7 +412,7 @@ func TestHandleCommandArchiveSkippedOutput(t *testing.T) {
 	if !strings.Contains(got, "跳过 20260101-010000（"+agent.MsgArchiveSkipIdle+"）") {
 		t.Errorf("跳过行输出异常: %q", got)
 	}
-	if !strings.Contains(got, MsgArchiveNone) {
+	if !strings.Contains(got, texts.MsgArchiveNone) {
 		t.Errorf("无候选应提示: %q", got)
 	}
 }
@@ -441,7 +442,7 @@ func TestHandleCommandForkNoSave(t *testing.T) {
 	out.Reset()
 	r.handleCommand("/fork")
 	got := out.String()
-	if !strings.Contains(got, "已 fork 为新会话") || !strings.Contains(got, MsgForkNoSave) {
+	if !strings.Contains(got, "已 fork 为新会话") || !strings.Contains(got, texts.MsgForkNoSave) {
 		t.Errorf("-n 下 fork 应提示未写入: %q %q", got, errb.String())
 	}
 }
@@ -454,10 +455,10 @@ func TestHandleCommandArchiveConfirmEOF(t *testing.T) {
 
 	r.handleCommand("/archive")
 	got := out.String()
-	if !strings.Contains(got, MsgArchiveConfirm) {
+	if !strings.Contains(got, texts.MsgArchiveConfirm) {
 		t.Errorf("应询问确认: %q", got)
 	}
-	if !strings.Contains(got, MsgArchiveCancel) {
+	if !strings.Contains(got, texts.MsgArchiveCancel) {
 		t.Errorf("EOF 应按取消处理: %q", got)
 	}
 	if errb.String() != "" {
@@ -484,10 +485,10 @@ func TestArchiveConfirmTakeoverSilent(t *testing.T) {
 	dev.Post(readline.EventTakeover)
 	r.handleCommand("/archive")
 	got := out.String()
-	if !strings.Contains(got, MsgArchiveConfirm) {
+	if !strings.Contains(got, texts.MsgArchiveConfirm) {
 		t.Fatalf("应先出预览与确认: %q", got)
 	}
-	if strings.Contains(got, MsgArchiveCancel) {
+	if strings.Contains(got, texts.MsgArchiveCancel) {
 		t.Errorf("接管注入不应打印取消提示: %q", got)
 	}
 	if _, err := os.Stat(path); err != nil {
@@ -499,7 +500,7 @@ func TestArchiveConfirmTakeoverSilent(t *testing.T) {
 	r2.st = NewStreams(out2, &syncBuf{}, modeRich)
 	dev2.Post(readline.EventInterrupt)
 	r2.handleCommand("/archive")
-	if !strings.Contains(out2.String(), MsgArchiveCancel) {
+	if !strings.Contains(out2.String(), texts.MsgArchiveCancel) {
 		t.Errorf("^C 中断仍应打印取消提示: %q", out2.String())
 	}
 }

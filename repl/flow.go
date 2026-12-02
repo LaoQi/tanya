@@ -11,6 +11,7 @@ import (
 
 	"github.com/LaoQi/battlelab/agent"
 	"github.com/LaoQi/tanya/readline"
+	"github.com/LaoQi/tanya/texts"
 )
 
 // Kind 标记每次输出的类别，是噪音门禁与测试断言的把手（不导出包外、不进 agent.Event）。
@@ -145,7 +146,7 @@ func (t *turn) writeReasoning(s string) {
 	if !t.reasonOpen {
 		t.reasonOpen = true
 		t.reasonStart = time.Now()
-		t.r.print(reasonSep(t.f.sem, t.r.prof, MsgReasonHead, 0), KindReasoning)
+		t.r.print(reasonSep(t.f.sem, t.r.prof, texts.MsgReasonHead, 0), KindReasoning)
 	}
 	for _, blk := range t.reasonBuf.Write(s) {
 		t.r.print(t.f.rend.Block(blk), KindReasoning)
@@ -160,7 +161,7 @@ func (t *turn) flushReason() {
 	for _, blk := range t.reasonBuf.Close() {
 		t.r.print(t.f.rend.Block(blk), KindReasoning)
 	}
-	t.r.print(reasonSep(t.f.sem, t.r.prof, MsgReasonTail, time.Since(t.reasonStart)), KindReasoning)
+	t.r.print(reasonSep(t.f.sem, t.r.prof, texts.MsgReasonTail, time.Since(t.reasonStart)), KindReasoning)
 	t.reasonOpen = false
 }
 
@@ -192,13 +193,13 @@ func (t *turn) Hotkey(k readline.KeyEvent) {
 			t.replayReason()
 			return
 		}
-		t.f.emit(KindNotice, MsgReasonOnNext)
+		t.f.emit(KindNotice, texts.MsgReasonOnNext)
 	case was && !now:
 		if t.reasonOpen {
 			t.flushReason()
 			return
 		}
-		t.f.emit(KindNotice, MsgReasoningOff)
+		t.f.emit(KindNotice, texts.MsgReasoningOff)
 	}
 }
 
@@ -206,7 +207,7 @@ func (t *turn) replayReason() {
 	t.r.view.Stop()
 	t.reasonOpen = true
 	t.reasonStart = time.Now()
-	t.r.print(reasonSep(t.f.sem, t.r.prof, MsgReasonHead, 0), KindReasoning)
+	t.r.print(reasonSep(t.f.sem, t.r.prof, texts.MsgReasonHead, 0), KindReasoning)
 	for _, blk := range t.reasonBuf.Rewind() {
 		t.r.print(t.f.rend.Block(blk), KindReasoning)
 	}
@@ -244,9 +245,9 @@ func (t *turn) End(err error) {
 	if err != nil {
 		if interrupted {
 			if ie.Kept {
-				t.f.st.err.emit(KindError, MsgInterruptKept)
+				t.f.st.err.emit(KindError, texts.MsgInterruptKept)
 			} else {
-				t.f.st.err.emit(KindError, MsgInterruptBare)
+				t.f.st.err.emit(KindError, texts.MsgInterruptBare)
 			}
 		} else {
 			t.r.failErr(err)

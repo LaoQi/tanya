@@ -2,12 +2,11 @@ package repl
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/LaoQi/battlelab/agent"
+	"github.com/LaoQi/tanya/texts"
 )
 
 type farewellInfo struct {
@@ -44,38 +43,24 @@ func (r *REPL) farewellData() farewellInfo {
 	}
 }
 
-func homePath(p string) string {
-	home, _ := os.UserHomeDir()
-	if home == "" {
-		return p
-	}
-	if p == home {
-		return "~"
-	}
-	if strings.HasPrefix(p, home+string(filepath.Separator)) {
-		return "~" + p[len(home):]
-	}
-	return p
-}
-
 func farewellText(f farewellInfo) string {
 	var b strings.Builder
 	dur := turnDuration(f.duration)
 	if f.session != "" {
-		fmt.Fprintf(&b, MsgFarewellSessionFmt+"\n", f.session, dur, f.stats.Messages)
+		fmt.Fprintf(&b, texts.MsgFarewellSessionFmt+"\n", f.session, dur, f.stats.Messages)
 	} else {
-		fmt.Fprintf(&b, MsgFarewellTimeFmt+"\n", dur, f.stats.Messages)
+		fmt.Fprintf(&b, texts.MsgFarewellTimeFmt+"\n", dur, f.stats.Messages)
 	}
-	usage := fmt.Sprintf(MsgFarewellUsageFmt, totalsText(f.stats))
+	usage := fmt.Sprintf(texts.MsgFarewellUsageFmt, totalsText(f.stats))
 	if c := cacheRateTotalText(f.stats); c != "" {
-		usage += fmt.Sprintf(MsgFarewellCacheTail, c)
+		usage += fmt.Sprintf(texts.MsgFarewellCacheTail, c)
 	}
 	b.WriteString(usage + "\n")
 	switch {
 	case f.file != "":
-		fmt.Fprintf(&b, MsgFarewellFileFmt+"\n", homePath(f.file))
+		fmt.Fprintf(&b, texts.MsgFarewellFileFmt+"\n", texts.HomePath(f.file))
 	case f.noSave:
-		b.WriteString(MsgFarewellNoFile + "\n")
+		b.WriteString(texts.MsgFarewellNoFile + "\n")
 	}
 	return b.String()
 }

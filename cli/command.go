@@ -1,8 +1,9 @@
-package repl
+package cli
 
 import (
 	"errors"
 	"fmt"
+	"github.com/LaoQi/tanya/texts"
 	"strconv"
 	"strings"
 )
@@ -42,7 +43,7 @@ func ParseAttachArgs(arg string) (AttachArgs, error) {
 			if !hasVal {
 				i++
 				if i >= len(fields) {
-					return AttachArgs{}, errors.New(MsgAttachUsage)
+					return AttachArgs{}, errors.New(texts.MsgAttachUsage)
 				}
 				val = fields[i]
 			}
@@ -54,16 +55,16 @@ func ParseAttachArgs(arg string) (AttachArgs, error) {
 				return AttachArgs{}, err
 			}
 		default:
-			return AttachArgs{}, fmt.Errorf(MsgAttachBadArg, fields[i])
+			return AttachArgs{}, fmt.Errorf(texts.MsgAttachBadArg, fields[i])
 		}
 	}
 	switch {
 	case out.Prune && out.List:
-		return AttachArgs{}, errors.New(MsgAttachPruneConflict)
+		return AttachArgs{}, errors.New(texts.MsgAttachPruneConflict)
 	case out.Prune && out.PID > 0:
-		return AttachArgs{}, errors.New(MsgAttachPruneConflict)
+		return AttachArgs{}, errors.New(texts.MsgAttachPruneConflict)
 	case out.Prune && out.Force:
-		return AttachArgs{}, errors.New(MsgAttachPruneConflict)
+		return AttachArgs{}, errors.New(texts.MsgAttachPruneConflict)
 	}
 	return out, nil
 }
@@ -86,10 +87,10 @@ func splitAttachArg(f string) (name, val string, hasVal bool) {
 func setAttachPID(out *AttachArgs, v string) error {
 	n, err := strconv.Atoi(v)
 	if err != nil || n <= 0 {
-		return fmt.Errorf(MsgAttachBadPID, v)
+		return fmt.Errorf(texts.MsgAttachBadPID, v)
 	}
 	if out.PID > 0 {
-		return fmt.Errorf(MsgAttachDupPID, v)
+		return fmt.Errorf(texts.MsgAttachDupPID, v)
 	}
 	out.PID = n
 	return nil

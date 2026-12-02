@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/LaoQi/tanya/render/term"
+	"github.com/LaoQi/tanya/texts"
 )
 
 // outMode 是输出模式：rich 全开；plain 只留正文与命令反馈（供父代理作为子代理调用）；
@@ -22,7 +23,7 @@ const (
 
 func ParseMode(plain, verbose bool) (outMode, error) {
 	if verbose && !plain {
-		return modeRich, errors.New(MsgVerboseRequiresPlain)
+		return modeRich, errors.New(texts.MsgVerboseRequiresPlain)
 	}
 	switch {
 	case !plain:
@@ -121,7 +122,7 @@ func (o *output) emitText(kind Kind, s string) {
 func errLine(err error) string { return errLineText(err.Error()) }
 
 func errLineText(s string) string {
-	return fmt.Sprintf(MsgErrLineFmt+"\n", term.Sanitize(s, false))
+	return fmt.Sprintf(texts.MsgErrLineFmt+"\n", term.Sanitize(s, false))
 }
 
 func (o *output) emit(kind Kind, s string) {

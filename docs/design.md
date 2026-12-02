@@ -11,6 +11,7 @@
 ```
 main.go            package main：入口、flag 子命令、ask 单发
 config/            package config：CLI 完整配置（agent.Config inline + UI 段 inline + Path），yaml 加载、TANYA_* env 覆盖、值域校验
+cli/               package cli：命令行层与一次性子命令（flag 表 `Flags`/`RegisterFlags` 与用法、`Cmd`/`ParseCommand`/`AttachArgs`、`help`/`init`/`config` 实现、attach 执行体 `RunAttach`/`AttachOps`、`-r` 的 `ResumeSession`/`PickLast`/`SessionHolders`），与 `repl` 互不 import；输出面为窄接口 `cli.Out`
 repl/              package repl：REPL 循环、斜杠命令、补全、工具块排版（标题组合 + 通用回落）、状态行心跳（不认识具体工具，自带视图经 `present.Registry` 注入）
 agent/             package agent：全部核心逻辑（config / llm / llm_http / agent / tools 协议与注册表 / prompt / session / session_archive / stats / control）；零内部依赖
 tools/             package tools：外置工具集（根包 tools.Standard 装配标准集与顺序）+ tools/shell（run_shell：profile 解析、普通/交互执行、平台分片）+ tools/image（read_image：模型主动读图，路径解析/格式校验/区域裁剪/缩放，返回文本与 `ToolResult.Images`）+ tools/builtin（get_time/get_env/calc）
@@ -45,7 +46,7 @@ render/markup/     内联标记解析
 
 逃生舱为环境变量 `TANYA_ALLOW_ROOT`，**只认精确值 `1`**（`main.envAllowRoot`，其它值如 `true`/`yes`/非空串均不放行），放行静默、不打提示，也不进配置文件、无 REPL 命令（容器里默认 root 的场合靠它显式松绑）。检查刻意留在 `main` 而非 `agent`：策略只作用于 CLI 入口，把 `agent` 当库用时不做权限判断。
 
-## `-C <目录>` 与进程可见性（`procarg`，2026-11-04）
+## `-C <目录>` 与进程可见性（`cli` 的 reinject 分片，2026-11-04）
 
 多实例并行时，`ps` 默认只能看到 `tanya` 一行，无法区分进程对应哪个工作区。tanya 在启动时把工作区写进自己的 argv：
 
@@ -56,13 +57,13 @@ $ ps -eo pid,args
 ```
 
 - **`-C` 是真实生效的参数**：启动时 `os.Chdir(dir)` 一次，此后全程不再 chdir（「进程 cwd 恒为启动目录」不变量不变）。`agent.New` 的 `os.Getwd()` 自然读到目标目录，**battlelab 侧零改动**；`/switch` 不改 cwd，故 `-C` 表示**启动目录**而非当前工作区。
-- **注入时机**：`main` 在 `flag.Parse()` **之前**调 `procarg.Reinject(cwd)`，成功即 `syscall.Exec` 重启自身（pid 不变，镜像原地替换）。仅 **REPL 模式**注入；`ask`/`init`/`config`/`attach` 不注入——避免无谓 re-exec，也避免干扰 `tanya config | diff -` 这类管道用法。
+- **注入时机**：`main` 在 `flag.Parse()` **之前**调 `cli.Reinject(cwd)`，成功即 `syscall.Exec` 重启自身（pid 不变，镜像原地替换）。仅 **REPL 模式**注入；`ask`/`init`/`config`/`attach` 不注入——避免无谓 re-exec，也避免干扰 `tanya config | diff -` 这类管道用法。
 - **判据只看 `-C` 是否为空**（幂等）：不用 env 标记——`os.Unsetenv` 后 `/proc/self/environ` 仍残留且被子进程继承。
 - **参数透传用 `os.Args[1:]`**：用 `fs.Args()` 会丢掉已解析的 flag（实测 `-p` 丢失）。
 - **exec 目标用 `os.Executable()`**（内部即 `readlink("/proc/self/exe")`）：直接传 `"/proc/self/exe"` 会让 `comm` 变成 `exe`。
 - **`-c` 相对路径先固化**：chdir 之前把相对配置路径转成绝对，否则 `-C /proj -c my.yaml` 会在目标目录下找错文件。
 - **失败一律静默**：取不到 cwd/exe、exec 失败、非 Linux 平台 → 按原名继续运行，绝不因改名挡住启动；无逃生开关（用户口径：失败就失败了）。
-- **平台分片**：能力只服务 tanya，**不进 battlelab**。`procarg/reinject_linux.go`（`//go:build linux`，`os.Executable` + `syscall.Exec`）+ `procarg/reinject_stub.go`（`//go:build !linux`，恒返回 false）。`main.go` 内不出现 `syscall`/`runtime.GOOS`/build tag。
+- **平台分片**：能力只服务 tanya，**不进 battlelab**。`cli/reinject_linux.go`（`//go:build linux`，`os.Executable` + `syscall.Exec`）+ `cli/reinject_stub.go`（`//go:build !linux`，恒返回 false）。`main.go` 内不出现 `syscall`/`runtime.GOOS`/build tag。
 - **`flag.CommandLine.Init("tanya", ...)`**：显式命名，避免注入后 `FlagSet.Name()` 取到变长的 argv0、把 usage 印成「用法: tanya[...] [选项]」。
 - **已知不做**：改 `comm`（`PR_SET_NAME` 上限 15 字节且只作用于调用线程——Go 的 main goroutine 阻塞在 `read` 时会被 runtime 迁移到其他线程，改名静默失效）；写会话 id 进 argv（会话在启动后才生成，且运行期更新需反复原地覆写 argv 槽位，收益不足）。
 
@@ -72,48 +73,48 @@ $ ps -eo pid,args
 - `tanya ask "问题"`：单发，输出后退出。单发默认走 plain+verbose 档（`repl.SingleShot` 在 CLI 模式为 rich 时降到 `modePlainVerbose`；显式 `-p` 更窄则保持不动）：无状态行与心跳、无光标控制（工具块追加式）、正文原样直出，颜色仍按终端能力保留，`End()` 按 plain 语义"缺行尾换行才补"
 - `tanya init`：新工作区脚手架，建 `<cwd>/.tanya/sessions/`、建 `<cwd>/.tanya/.gitignore`（内容 `*`，交互终端里先问一句）、缺口时建 `<cwd>/AGENTS.md` 骨架，**建完即退出**（不进入 REPL，见下节）
 - `tanya config`：把内置默认配置示例原样打到 stdout（见下节）
-- `tanya attach`：接管同一工作区里正在运行的实例（对方平滑退出、本进程接手该会话），选项写在子命令之后（裸 pid `N` 或 `--pid N` / `--force` / `--list`，`repl.ParseAttachArgs`）——本进程的常规启动流程照旧，只是先完成发现与接管，再把会话接管过来（见《接管运行中的实例》）
+- `tanya attach`：接管同一工作区里正在运行的实例（对方平滑退出、本进程接手该会话），选项写在子命令之后（裸 pid `N` 或 `--pid N` / `--force` / `--list`，`cli.ParseAttachArgs`）——本进程的常规启动流程照旧，只是先完成发现与接管，再把会话接管过来（见《接管运行中的实例》）
 - 全局参数：**常用者有短名、长名两种写法**——`-c`/`--config <path>` 指定配置文件、`-C`/`--workspace <dir>` 指定工作区（见《`-C <目录>`》）、`-n`/`--no-save` 只读会话（见《会话与上下文》存储小节）、`-p`/`--plain` 输出档、`-r`/`--resume` 启动即恢复最近会话（见《`-r`/`--resume`》）、`-v`/`--version` 显示版本；**不常用者只有长名**——`--session-mode local/global/auto` 会话存储模式、`--model <name>` 覆盖本次运行的模型、`--verbose`（须与 `--plain` 同用，故无短名）
-- **参数形态约定（2026-11-20 收敛）**：**常用的**给短名，在 `main.registerFlags` 里与长名成对注册（`fs.Bool` + `fs.BoolVar` / `fs.String` + `fs.StringVar` 指向同一变量）；**不常用的只留长名**，单注册一处。常用度依据真实使用量（文档与历史会话里的实际调用），不凭感觉：`-c`/`-C`/`-n`/`-p`/`-v` 频繁手敲，`--session-mode` 在文档仅 3 处、历史会话零使用，故 `-m` 短名已撤销。`flag` 包把 `--x` 归一为 `-x`，故**已注册名**的两种横线写法都能跑（`-config` 也可用）——这是 `flag` 固有行为、不作为宣传口径，帮助屏与文档一律按「短名单横线、长名双横线」书写；`attach` 子命令的 `repl.ParseAttachArgs` 走同一规则（`splitAttachArg` 去横线后按名字匹配，故 `-list`/`--list`、`-pid=1`/`--pid=1` 等价）。帮助屏不再是 `flag.PrintDefaults` 的逐条输出（那会把成对注册的同一选项打成两行、长短名也不成对），改由 `main.usageRows` 手排：同选项合并成一行 `-c, --config <path>`、描述列按显示宽度对齐，`writeUsage` 只拼 `repl.UsageHead` 与该表
-- 模型来源优先级：`--model` > env `TANYA_MODEL` > 配置文件 `model`。`main.applyModel(cfg, v)` 在 `config.Load` 之后、`repl.CmdInit` 与 `agent.New` 之前生效（与 `--session-mode` 覆盖 `cfg.SessionMode` 同一段），故 REPL / `ask` / `init` 三入口一致；`v` 经 `strings.TrimSpace` 后为空即视为未指定、保持下层取值（与 `-c ""` 走默认路径同风格），非空值不预校验（与 `/model`、`agent_custom set model` 一致，有效性由 `Config.Validate()` 与首次请求暴露）。只改进程内配置、不写配置文件，运行期仍可被 `/model` 覆盖；`--session-mode` 已占「模式」语义，故本选项无短形式（`-model` 与 `--model` 等价）
-- 用法文本按需查、不铺全：**`-h`/`--help`**（选项解析出错时同款）走 `repl.UsageHead`（用法行 + 六个入口的模式段 + `选项:` 标题）拼接 `main.usageRows` 的 `short` 描述，一屏认得出来即可；**`tanya help`** 无参只打 `repl.HelpHead`——用法行 + 六个子命令名与一句话，不铺细节；**`tanya help <子命令>`** 打 `repl.HelpPage(name)` 的整页说明（`ask`/`init`/`config`/`attach`/`help` 五页在 `repl/usage.go`），**`tanya help options`** 打选项段的 `long` 描述（`main.writeUsageRows(w, true)`）——默认值、影响面与实现解释只在这两处，按需单查；未知名字报 `MsgHelpUnknownFmt` 并以 1 退出。
-  `flag.Usage` 在 `flag.Parse` 前指向 `-h` 档（输出走 stderr，`-h`/`--help` 由 flag 包以 0 退出）；`tanya help` 走 stdout、退出 0，分支排在 `config.Load` 之前——不读配置、不探测终端，配置坏了也照样能看。选项段的排序口径：**只有长名的在前、长短名成对的在后**（组内保持原序，读的人先看到「不常用/进阶」的一组）。选项定义抽到 `main.registerFlags(fs)`，`main` 的 `flag.CommandLine` 与用法测试的独立 FlagSet 共用同一份清单。模式段的描述列按**显示宽度**手排（CJK 记 2 列，源码列宽与终端列宽不等），`repl/messages_test.go` 以 `term.Width` 断言模式行描述起始列一致、并断言 `ParseCommand` 认识的子命令在用法里都有行；`main_test.go` 断言输出以 `UsageHead` 开头且每个已登记选项名都出现（新增选项不会漏进帮助）。`ask`/`init`/`config`/`help` 参数出错时仍只报各自的 `Msg*Usage` 单行，不打印整份用法
+- **参数形态约定（2026-11-20 收敛）**：**常用的**给短名，在 `cli.RegisterFlags` 里与长名成对注册（`fs.Bool` + `fs.BoolVar` / `fs.String` + `fs.StringVar` 指向同一变量）；**不常用的只留长名**，单注册一处。常用度依据真实使用量（文档与历史会话里的实际调用），不凭感觉：`-c`/`-C`/`-n`/`-p`/`-v` 频繁手敲，`--session-mode` 在文档仅 3 处、历史会话零使用，故 `-m` 短名已撤销。`flag` 包把 `--x` 归一为 `-x`，故**已注册名**的两种横线写法都能跑（`-config` 也可用）——这是 `flag` 固有行为、不作为宣传口径，帮助屏与文档一律按「短名单横线、长名双横线」书写；`attach` 子命令的 `cli.ParseAttachArgs` 走同一规则（`splitAttachArg` 去横线后按名字匹配，故 `-list`/`--list`、`-pid=1`/`--pid=1` 等价）。帮助屏不再是 `flag.PrintDefaults` 的逐条输出（那会把成对注册的同一选项打成两行、长短名也不成对），改由 `cli.usageRows` 手排：同选项合并成一行 `-c, --config <path>`、描述列按显示宽度对齐，`cli.WriteUsage` 只拼 `texts.UsageHead` 与该表
+- 模型来源优先级：`--model` > env `TANYA_MODEL` > 配置文件 `model`。`main.applyModel(cfg, v)` 在 `config.Load` 之后、`cli.CmdInit` 与 `agent.New` 之前生效（与 `--session-mode` 覆盖 `cfg.SessionMode` 同一段），故 REPL / `ask` / `init` 三入口一致；`v` 经 `strings.TrimSpace` 后为空即视为未指定、保持下层取值（与 `-c ""` 走默认路径同风格），非空值不预校验（与 `/model`、`agent_custom set model` 一致，有效性由 `Config.Validate()` 与首次请求暴露）。只改进程内配置、不写配置文件，运行期仍可被 `/model` 覆盖；`--session-mode` 已占「模式」语义，故本选项无短形式（`-model` 与 `--model` 等价）
+- 用法文本按需查、不铺全：**`-h`/`--help`**（选项解析出错时同款）走 `texts.UsageHead`（用法行 + 六个入口的模式段 + `选项:` 标题）拼接 `cli.usageRows` 的 `short` 描述，一屏认得出来即可；**`tanya help`** 无参只打 `texts.HelpHead`——用法行 + 六个子命令名与一句话，不铺细节；**`tanya help <子命令>`** 打 `texts.HelpPage(name)` 的整页说明（`ask`/`init`/`config`/`attach`/`help` 五页在 `texts/usage.go`），**`tanya help options`** 打选项段的 `long` 描述（`cli.WriteUsageRows(w, true)`）——默认值、影响面与实现解释只在这两处，按需单查；未知名字报 `MsgHelpUnknownFmt` 并以 1 退出。
+  `flag.Usage` 在 `flag.Parse` 前指向 `-h` 档（输出走 stderr，`-h`/`--help` 由 flag 包以 0 退出）；`tanya help` 走 stdout、退出 0，分支排在 `config.Load` 之前——不读配置、不探测终端，配置坏了也照样能看。选项段的排序口径：**只有长名的在前、长短名成对的在后**（组内保持原序，读的人先看到「不常用/进阶」的一组）。选项定义抽到 `cli.RegisterFlags(fs)`，`main` 的 `flag.CommandLine` 与用法测试的独立 FlagSet 共用同一份清单。模式段的描述列按**显示宽度**手排（CJK 记 2 列，源码列宽与终端列宽不等），`texts/usage_test.go` 以 `term.Width` 断言模式行描述起始列一致，`repl/messages_test.go` 断言 `ParseCommand` 认识的子命令在用法里都有行；`cli/flags_test.go` 断言输出以 `texts.UsageHead` 开头且每个已登记选项名都出现（新增选项不会漏进帮助）。`ask`/`init`/`config`/`help` 参数出错时仍只报各自的 `Msg*Usage` 单行，不打印整份用法
 - Ctrl+C 中断进行中的请求（context 取消，导致 API 错误直接暴露）：REPL 与 `ask` 单发统一走 `signal.Notify(SIGINT)`（`repl.InterruptContext`），要求终端 `ISIG` 开启——readline 侧每回合开始前做终端状态自愈（`Console.Sane()`）保证该项成立；**命令执行期间终端前台恒在 tanya**（普通命令 stdin 为空设备、不借终端，见《run_shell》），故 `^C` 一律落在 tanya 的中断面：即取消本回合并杀子进程组（借出期 `interactive: true` 则由子进程独占 `^C`）
 
 ### ask 单发（外部调用向）
 
 `ask` 的设计目标是**给机器用**：父代理、脚本、CI 拿它当一次函数调用，输出会被解析而不是给人看。因此它默认降到 plain+verbose 档（无装饰、无状态行与心跳、无光标控制），并**刻意不参与交互向的注意力反馈**——通知只服务于 REPL 对话回合与 `interactive` 工具等待输入（见《终端通知》），CLI `ask` 子命令既不装配通知行为、也不可达其触发点（`main.go` 的 `CmdAsk` 分支直接 `a.Ask`，不构造 `turn`；REPL 内的对话回合不受此限，照常参与通知）。「输出杂音最小化」是硬口径：新增任何「人机对话才需要」的表现层特性都不作用于 `ask`。
 
-### init 模式（`workspace/init.go` + `repl/initflow.go`）
+### init 模式（`cli/init.go` + `cli/scaffold.go`）
 
 新工作区（通常既无 `.tanya/` 也无 `AGENTS.md`）的一次性脚手架，口径与 `ask`/`config` 同类：**命令做完即退出**，不进入 REPL、不建 run 注册、不开会话。想开工就是再运行一次 `tanya`。只作用于启动目录，不做项目探测、不调模型、不碰 `~/.config/tanya/*`。
 
 - 四项动作，逐项幂等、永不覆盖既有文件，顺序固定：建 `<cwd>/.tanya/sessions/`（0755）→ 建 `<cwd>/.tanya/README`（目录用途说明，0644）→ 缺 `AGENTS.md` 时建骨架（`# <目录名>` + `## 项目说明` + `## 构建与测试` 两小节 + 生成标记注释，0644）→ 建 `<cwd>/.tanya/.gitignore`（`*\n`，0644）。**骨架排在忽略文件之前**：询问可能在终端里等应答，被 `^C`/超时打断时骨架仍完整（事故现场：`.tanya/` 有了、`AGENTS.md` 没有）
-- `.tanya/README` 的用途：把目录可辨识性做进工作区（内容述明由 tanya 创建、勿删，并列出 `sessions/`/`archive/`/`run/` 各存什么）——事故的直接诱因是 agent 把无说明的 `.tanya/` 误认作自己的实验脚手架，属**预防**手段（不治抢救能力，那由「落盘不做静默重建」与 `/export` 承担）；用 `ensureFile` 建、既有文件一律不覆盖（用户可自行改写）；与 `.tanya/` 标记一致，`global`/`--session-mode global` 下亦照建（会话实际落全局 data_dir，但工作区标记仍在）
-- 与启动流程的关系：`main` 在配置与 `--session-mode` 覆盖之后调用 `repl.RunInit`，成功即 `return`（不再走 `shell.Resolve`/`agent.New`/`REPL.Run`）。`.tanya/` 既是会话落点、也是 `session_mode: auto` 的判定依据（`resolveSessionDir` 的 `isDir(cwd/.tanya)`），故**下一次** `tanya` 启动才据此落本地工作区，首个会话写入 `<cwd>/.tanya/sessions/`，`promptBuilder` 也在那时读到新生成的 AGENTS.md（进入该系统快照）
+- `.tanya/README` 的用途：把目录可辨识性做进工作区（内容述明由 tanya 创建、勿删，并列出 `sessions/`/`archive/`/`run/` 各存什么）——事故的直接诱因是 agent 把无说明的 `.tanya/` 误认作自己的实验脚手架，属**预防**手段（不治抢救能力，那由「落盘不做静默重建」与 `/export` 承担）；用 `ensureInitFile` 建、既有文件一律不覆盖（用户可自行改写）；与 `.tanya/` 标记一致，`global`/`--session-mode global` 下亦照建（会话实际落全局 data_dir，但工作区标记仍在）
+- 与启动流程的关系：`main` 在配置与 `--session-mode` 覆盖之后调用 `cli.RunInit`，成功即 `return`（不再走 `shell.Resolve`/`agent.New`/`REPL.Run`）。`.tanya/` 既是会话落点、也是 `session_mode: auto` 的判定依据（`resolveSessionDir` 的 `isDir(cwd/.tanya)`），故**下一次** `tanya` 启动才据此落本地工作区，首个会话写入 `<cwd>/.tanya/sessions/`，`promptBuilder` 也在那时读到新生成的 AGENTS.md（进入该系统快照）
 - 忽略文件的询问条件：**stdin 是终端**（`ctty.Probe().StdinTTY`）且 `/dev/tty` 可打开才问（`是否…？[Y/n]`，**空行/直接回车默认同意**，`y`/`yes` 为真，`n`/`no` 与其它输入为拒；读到 EOF 且无内容（如 `^D`）亦为拒，避免无输入时误建）。非交互（`</dev/null`、管道调用、agent 的 `run_shell`、Windows stub）**不问、直接建**——`*` 忽略没有风险，脚本拿到的就是完整脚手架；不用「`/dev/tty` 能否打开」判定，因为带控制终端但无人应答的调用（`run_shell`）会在提问处永久挂住。用户拒绝为 `MsgInitSkipDeclined`，既有 `.gitignore` 时不提问
-- 报告：`repl.RunInit` 编排（头行 → 询问 → `workspace.InitWorkspace` → 条目行 → 需要时的会话目录行），走 `st.Print`（KindNotice，plain 下仍可见），标记着色只用 `sem.Ok`/`sem.Dim`。**每行只留信息本身**：条目是「标记 + 路径」，不带说明列（`InitEntry` 因此没有 `Note` 字段）；被拒绝的忽略文件行带一句补建命令（`MsgInitSkipDeclined`）；报告末尾**不再有「下一步」提示**——建完即退、再跑一次 `tanya` 是显然的下一步。条目路径相对工作区显示，头行与会话目录经 `initPath` 做 `~` 归约（不用提示符的 `shortPath` 缩写，避免报错路径被压缩）；`SessionDir` 取自 `agent.SessionDirFor(cfg, cwd)`，与 `agent.New` 同函数同输入，**仅当它不等于 `<工作区>/<LocalDir>/sessions` 时才打该行**——此时第一行的 `.tanya/sessions` 已说清落点，再报一遍是同义重复；显式 `--session-mode global` 或自定义 `data_dir` 时如实报告 global 落点（`.tanya/` 标记照建）
+- 报告：`cli.RunInit` 编排（头行 → 询问 → `scaffoldWorkspace` → 条目行 → 需要时的会话目录行），走 `out.Print`（仅 `Print` 一个方法，plain 下仍可见），标记着色只用 `sem.Ok`/`sem.Dim`。**每行只留信息本身**：条目是「标记 + 路径」，不带说明列（`scaffoldEntry` 因此没有 `Note` 字段）；被拒绝的忽略文件行带一句补建命令（`MsgInitSkipDeclined`）；报告末尾**不再有「下一步」提示**——建完即退、再跑一次 `tanya` 是显然的下一步。条目路径相对工作区显示，头行与会话目录经 `texts.HomePath` 做 `~` 归约（不用提示符的 `shortPath` 缩写，避免报错路径被压缩）；`SessionDir` 取自 `agent.SessionDirFor(cfg, cwd)`，与 `agent.New` 同函数同输入，**仅当它不等于 `<工作区>/<LocalDir>/sessions` 时才打该行**——此时第一行的 `.tanya/sessions` 已说清落点，再报一遍是同义重复；显式 `--session-mode global` 或自定义 `data_dir` 时如实报告 global 落点（`.tanya/` 标记照建）
 - 失败即中止：任一项创建失败（`AGENTS.md` 是目录、`sessions` 是文件、写入出错）返回 `MsgInitFailFmt` 错误，`main` 打印后以 1 退出；幂等使重试安全
-- CLI：`tanya init` 无参数（带多余参数报 `MsgInitUsage`）；REPL 选项（`-n`/`-p`/`--model` 等）对它无作用；`-r` 与 init **互斥**（`main.validateResumeFlag`：子命令不启动 REPL）；`repl.ParseCommand` 统一解析 `ask`/`init`/`config`，未知首 token 保持旧行为（忽略并进 REPL）
+- CLI：`tanya init` 无参数（带多余参数报 `MsgInitUsage`）；REPL 选项（`-n`/`-p`/`--model` 等）对它无作用；`-r` 与 init **互斥**（`cli.ValidateResumeFlag`：子命令不启动 REPL）；`cli.ParseCommand` 统一解析 `ask`/`init`/`config`，未知首 token 保持旧行为（忽略并进 REPL）
 
-### config 子命令（`repl/configflow.go`）
+### config 子命令（`cli/config.go`）
 
-默认配置示例原文在仓库根 `config.example.yaml`，`main` 经 `//go:embed` 编译期嵌入（与 `system_prompt.md` 同法，仍是单二进制），`repl.RunConfig` 原样写到 stdout（`st.Print` / KindNotice，rich 与 plain 两档同样可见，文本末缺换行则补一个），**不加任何提示行**——输出与仓库里的示例逐字节一致，`tanya config > ~/.config/tanya/config.yaml` 落盘即是一份带注释的可用配置。
+默认配置示例原文在仓库根 `config.example.yaml`，`main` 经 `//go:embed` 编译期嵌入（与 `system_prompt.md` 同法，仍是单二进制），`cli.RunConfig` 原样写到 stdout（`st.Print` / KindNotice，rich 与 plain 两档同样可见，文本末缺换行则补一个），**不加任何提示行**——输出与仓库里的示例逐字节一致，`tanya config > ~/.config/tanya/config.yaml` 落盘即是一份带注释的可用配置。
 
 - 执行位置：`main` 在 `-v` 之后、`config.Load` 之前分支返回——不读配置文件、不探测终端、不装信号，配置文件损坏或缺失、无控制终端、被重定向时同样可用；无参数（带多余参数报 `MsgConfigUsage`、以 1 退出，对齐 `init`）
 - 不提供写文件开关（覆盖语义与目录创建规则不值当）、不与 `init` 联动自动生成 `config.yaml`、不探测已有配置；需要落盘就是 shell 重定向
 - 示例中的显式键是「文档也是默认值」，由根包 `main_test.go` 与 `config.Default()` 逐项比对守护（全部显式键含 `api_key`，`data_dir` 允许 `~` 写法、比对前展开，另以 `yaml.Node` 取示例顶层键集合断言无漏比对的新增显式键）；示例里注释掉的项（`api_protocol`/`theme`/`auto_archive` 等）保持代码默认值，不参与比对
 
-### `-r`/`--resume`：启动即恢复最近会话（`main.resumeSession` + `repl.PickLast`，2026-11-20）
+### `-r`/`--resume`：启动即恢复最近会话（`cli.ResumeSession` + `cli.PickLast`，2026-11-20）
 
-一次命令接上上次的上下文，省掉「启动 → `/load` → 选中」三步。**候选口径**：当前工作区的**活动会话**（归档卷不参与——卷内 entry 的 `ModTime` 取自 zip entry，与活动文件不同源，且载入后是只读态），按 **`ModTime` 降序**、同 mtime 再按 id 降序取第一个（`repl.PickLast`）。
+一次命令接上上次的上下文，省掉「启动 → `/load` → 选中」三步。**候选口径**：当前工作区的**活动会话**（归档卷不参与——卷内 entry 的 `ModTime` 取自 zip entry，与活动文件不同源，且载入后是只读态），按 **`ModTime` 降序**、同 mtime 再按 id 降序取第一个（`cli.PickLast`）。
 
 - **为什么按 mtime 而不是 id**：id 是「最近**创建**」，mtime 是「最近**动过**」。`/load` 回到老会话续聊、或 `attach` 接管后继续之后，两者立刻分叉（实测：新会话 id 更大、老会话 mtime 更新）；`-r` 的语义是「回到上次干活的地方」，故取 mtime。代价是与 `/load` 列表（id 降序）顺序不一致，属已知取舍。
 - **零额外探测开销**：`ModTime` 是 `sessionStore.refreshActive` 里 `e.Info()` 的副产品，本来就要取（它还是缓存失效键 `{mtime,size}` 的一半）；`SessionInfo.ModTime` 早已填好。实测排序增量在 200 会话时 39 µs（按 id 为 6 µs），相对启动期既有全量扫描（66 ms）可忽略。
 - **三条出口**：①无候选 → 静默开新会话（不报错、不打提示）；②目标无活体持有者 → `Agent.LoadSession` 载入；③目标被另一实例持有 → **走现有 attach 路径接管**（`runAttach` 带 `--pid`），对方平滑退出、本进程续写同一文件。
 - **顺序不变量**：先定会话、再查持有者。反过来（先排除有实例的再取最新）会选错——A 拿着旧会话 S1、S2 更新但无人持有时应载入 S2，而非接管 A。
 - **报告时机**：载入时由 `Run` 在欢迎屏之后、`autoArchivePrompt()` **之前**打 `已载入会话 <id>`（`WithResume` 注入 id）——先载入再自动归档，恢复的会话才稳定落在 `Exclude` 面上；接管时复用既有 `MsgAttachTakenOverFmt`（「已接管会话 X（来自另一进程 · 工作区）」），不再追加载入行。
-- **互斥与边角**：`-r`/`--resume` 只适用于交互 REPL（与 `ask`/`init`/`config`/`attach` 四种子命令互斥，`main.validateResumeFlag`；`init` 建完即退、不启动 REPL，故不存在「先脚手架再载入」的组合）；`-r -n` 且目标被持有 → 报错（接管必须落盘）；持有者多于一个 → 报错列出（对齐 attach「不自动选择」的既有纪律）；**竞态回落**：快照判定有持有者、到接管时对方已退出（`attach.Alive` 为假）→ 直接载入并提示一行（此时无并发写者，与「无人持有」同态），其余接管错误照常抛出。
+- **互斥与边角**：`-r`/`--resume` 只适用于交互 REPL（与 `ask`/`init`/`config`/`attach` 四种子命令互斥，`cli.ValidateResumeFlag`；`init` 建完即退、不启动 REPL，故不存在「先脚手架再载入」的组合）；`-r -n` 且目标被持有 → 报错（接管必须落盘）；持有者多于一个 → 报错列出（对齐 attach「不自动选择」的既有纪律）；**竞态回落**：快照判定有持有者、到接管时对方已退出（`attach.Alive` 为假）→ 直接载入并提示一行（此时无并发写者，与「无人持有」同态），其余接管错误照常抛出。
 - **不改 battlelab**：`SessionInfo.ModTime`、`ListSessions`、`RunDirFor`、`attach.Snapshot` 全部现成，改动集中在 `main` 与 `repl`。
 
 ## LLM 接入
@@ -429,9 +430,9 @@ OpenAI Responses API 兼容格式（`/responses`），**以 DeepSeek Responses A
 
 ## REPL
 
-用户可见文案统一为常量：`repl/messages.go`（UI/命令输出/选择器/工具视图/状态行）与 `agent/messages.go`（错误/ToolResult 文本），调用一律引用常量（经 `streams` 写出，见下），换行由调用处的格式串控制；退出文案曾统一为 `MsgBye`（「再见」），2026-09-16 起由收尾块取代并删除该常量，见《退出与切换收尾》。工具描述与系统提示不在此列（模型侧文案，翻译需评估 prompt 影响）。
+用户可见文案统一为常量：`texts/texts.go`（UI/命令输出/选择器/工具视图/状态行）与 battlelab 的 `agent/messages.go`（错误/ToolResult 文本），调用一律引用常量（经 `streams` 写出，见下），换行由调用处的格式串控制；退出文案曾统一为 `MsgBye`（「再见」），2026-09-16 起由收尾块取代并删除该常量，见《退出与切换收尾》。工具描述与系统提示不在此列（模型侧文案，翻译需评估 prompt 影响）。
 
-欢迎屏由 `welcomLogo` + `welcomeText()` 组装：logo ASCII 图 + 一行 `输入 /help 查看命令   tanya <版本>（构建于 <时间>）`；`repl.Version`/`repl.BuildTime` 由 `main` 注入（`make build` 经 ldflags 写 `main.version`（git describe）与 `main.buildTime`（date），直接 `go build` 为 `dev`/空，空时不渲染构建时间）。`-v` 与欢迎屏共用同一 version 源。
+欢迎屏由 `texts` 的 logo 常量 + `texts.Welcome(version, buildTime)` 组装：logo ASCII 图 + 一行 `输入 /help 查看命令   tanya <版本>（构建于 <时间>）`；`repl.Version`/`repl.BuildTime` 由 `main` 注入（`make build` 经 ldflags 写 `main.version`（git describe）与 `main.buildTime`（date），直接 `go build` 为 `dev`/空，空时不渲染构建时间）。`-v` 与欢迎屏共用同一 version 源。
 
 ### 输出流与 Kind
 
@@ -502,7 +503,7 @@ OpenAI Responses API 兼容格式（`/responses`），**以 DeepSeek Responses A
 - 模板语法为 BBCode 风格标记：`[white]{cwd}[/] [blue]{model}[/]`，空格叠属性 `[red bold]`，支持语义名（dim/info/warn/ok/error/accent/think/run）；未知名/游离闭合/空标签降级原样，合法标签未闭合着色到行尾；旧裸 ANSI 模板自动 passthrough 兼容（无色环境 `Strip` 兜底）；不支持背景——markup 无 `bg:` 形式，`Style.Bg` 通道为预留（权威登记与启用条件见 `docs/style-split.md` §7.4）
 - 占位符口径规则：**加 `_total` 后缀即本次运行累计，无后缀即最近一次请求**。单次：`{usage}` 上下文用量（API 实报；无实报或实报为 0 时回落 `~` 估算）/ `{cache}` 本次命中量 / `{cache_rate}` 本次命中率。累计：`{usage_total}` 累计用量 / `{cache_total}` 累计命中量 / `{cache_rate_total}` 累计命中率。另有 `{cwd}` 短路径 / `{model}` 模型 / `{effort}` 思考等级（未设置渲染为空）/ `{usage_summary}` 组合显示——**混合口径**，前段取 `{usage}`（单次）、后段取 `{cache_rate_total}`（累计），有累计缓存数据时拼为 `12.3k 81.67%`，否则只显示用量。注意它与 `/stat` 命令既不同源也不同口径：`/stat` 是七行全量的纯累计视图，`{usage_summary}` 只是提示符上的一行组合；无数据一律渲染为空，未知占位符原样保留，占位符值永不二次解析
 - 缓存口径二分：**单次**取自最近一次响应（`Stats.ContextTokens`/`ContextHit`），**累计**取自本次运行加总（`Stats.PromptTokens`/`CacheHitTokens`/`TotalTokens`）；提示符变量以 `_total` 后缀区分两者，`/stat` 与响应回显行（`repl.RenderResponseInfo`）分别固定走累计与单次。响应回显行的 TPS 也是单次派生量（completion / 首字之后的窗口），只算不存、不进 `Stats`。所有比率经 `cacheRate`/`formatRate` 单一入口计算，「无数据」判定（`hit <= 0 || prompt <= 0`）全库只此一处
-- 统计职责分层：`agent` 只累加与出数——`usageStats` 仅 `record`/`reset`/`view`，对外唯一门面是 `Agent.Stats() Stats`（工作区、会话文件、消息数、估算值加 usage 各项计数，全为数值）；数字缩写（`12.3k`）、百分比、`/stat` 七行文案与全部统计文案常量归 `repl`（`repl/stats.go` + `repl/messages.go`），`agent` 内不含任何格式化代码
+- 统计职责分层：`agent` 只累加与出数——`usageStats` 仅 `record`/`reset`/`view`，对外唯一门面是 `Agent.Stats() Stats`（工作区、会话文件、消息数、估算值加 usage 各项计数，全为数值）；数字缩写（`12.3k`）、百分比、`/stat` 七行文案与全部统计文案常量归 `repl`（`repl/stats.go`）与 `texts`（`texts/texts.go`），`agent` 内不含任何格式化代码
 - 默认 `[white]{cwd}[/] [blue]{model}[/] [yellow]{effort}[/] [green]{usage_summary}[/] [white]>[/] `（路径白 / 模型蓝 / 思考黄 / 用量绿 / 提示符白），渲染字节与旧 ANSI 版逐字节一致
 - `{cwd}` 取当前工作区（启动时即启动目录；`/switch` 后随之变化，`os.Chdir` 全程不参与），短路径规则与原 `shortCwd` 一致（`$HOME` 折叠为 `~`、中间路径段截断为首字符）
 

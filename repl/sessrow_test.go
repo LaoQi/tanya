@@ -12,6 +12,7 @@ import (
 	"github.com/LaoQi/tanya/render/term"
 
 	"github.com/LaoQi/battlelab/agent"
+	"github.com/LaoQi/tanya/texts"
 )
 
 func newSessTestAgent(t *testing.T, dir string, opts ...agent.Option) *agent.Agent {
@@ -37,7 +38,7 @@ func newSessTestAgent(t *testing.T, dir string, opts ...agent.Option) *agent.Age
 
 func TestSessionsRowFormat(t *testing.T) {
 	m := time.Date(2026, 9, 7, 13, 56, 0, 0, time.Local)
-	row := fmt.Sprintf(SessRow+"\n", "", "20260907-135638", m.Format("01-02 15:04"), 3, "你好")
+	row := fmt.Sprintf(texts.SessRow+"\n", "", "20260907-135638", m.Format("01-02 15:04"), 3, "你好")
 	want := "20260907-135638  09-07 13:56    3条  你好\n"
 	if row != want {
 		t.Errorf("got %q want %q", row, want)
@@ -45,8 +46,8 @@ func TestSessionsRowFormat(t *testing.T) {
 }
 
 func TestSessRowVerbCount(t *testing.T) {
-	if n := strings.Count(SessRow, "%s"); n != 4 || !strings.Contains(SessRow, "%3d") {
-		t.Errorf("SessRow 应为 4×%%s 加 %%3d 的五动词格式: %q", SessRow)
+	if n := strings.Count(texts.SessRow, "%s"); n != 4 || !strings.Contains(texts.SessRow, "%3d") {
+		t.Errorf("texts.SessRow 应为 4×%%s 加 %%3d 的五动词格式: %q", texts.SessRow)
 	}
 }
 

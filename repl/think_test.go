@@ -1,6 +1,7 @@
 package repl
 
 import (
+	"github.com/LaoQi/tanya/texts"
 	"strings"
 	"testing"
 )
@@ -15,8 +16,8 @@ func TestHandleCommandThink(t *testing.T) {
 		return out.String()
 	}
 
-	if got := run("/think"); got != MsgThinkUnset {
-		t.Errorf("无参未设置: got %q want %q", got, MsgThinkUnset)
+	if got := run("/think"); got != texts.MsgThinkUnset {
+		t.Errorf("无参未设置: got %q want %q", got, texts.MsgThinkUnset)
 	}
 	if got := run("/think high"); got != "思考等级已设为 high\n" {
 		t.Errorf("设置: got %q want %q", got, "思考等级已设为 high\n")
@@ -34,8 +35,8 @@ func TestHandleCommandThink(t *testing.T) {
 	if a.ReasoningEffort() != "high" {
 		t.Errorf("失败后不应变更: %q", a.ReasoningEffort())
 	}
-	if got := run("/think off"); got != MsgEffortOff {
-		t.Errorf("off: got %q want %q", got, MsgEffortOff)
+	if got := run("/think off"); got != texts.MsgEffortOff {
+		t.Errorf("off: got %q want %q", got, texts.MsgEffortOff)
 	}
 	if a.ReasoningEffort() != "" {
 		t.Errorf("off 未清空: %q", a.ReasoningEffort())

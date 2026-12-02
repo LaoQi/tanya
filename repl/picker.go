@@ -11,13 +11,14 @@ import (
 
 	"github.com/LaoQi/battlelab/agent"
 	"github.com/LaoQi/tanya/readline"
+	"github.com/LaoQi/tanya/texts"
 )
 
 // sessSummary 取候选摘要：摘要源自会话首条 user 消息（用户可粘贴任意内容），
 // 必须折成单行并清洗控制序列 —— picker 与补全菜单都按"每项一行"定位。
 func sessSummary(s agent.SessionInfo) string {
 	if s.Archived {
-		return term.OneLine(SessArchMark + s.Summary)
+		return term.OneLine(texts.SessArchMark + s.Summary)
 	}
 	return term.OneLine(s.Summary)
 }
@@ -107,7 +108,7 @@ func (p *sessionPicker) render(out io.Writer) {
 	}
 	p.follow(win)
 	var b strings.Builder
-	title := fmt.Sprintf(PickTitle, p.cursor+1, len(p.items))
+	title := fmt.Sprintf(texts.PickTitle, p.cursor+1, len(p.items))
 	if p.size.Cols > 0 {
 		title = term.Truncate(title, p.size.Cols-1)
 	}
@@ -116,11 +117,11 @@ func (p *sessionPicker) render(out io.Writer) {
 	b.WriteString(term.ClearLineHome() + title + "\r\n")
 	for i := p.start; i < p.start+win; i++ {
 		s := p.items[i]
-		mark := MsgMarkPlain
+		mark := texts.MsgMarkPlain
 		if i == p.cursor {
 			mark = p.sem.Ok.With(p.prof).Sprint("> ")
 		}
-		line := fmt.Sprintf(SessRow, mark, s.ID, s.ModTime.Format("01-02 15:04"), s.Msgs, sessSummary(s))
+		line := fmt.Sprintf(texts.SessRow, mark, s.ID, s.ModTime.Format("01-02 15:04"), s.Msgs, sessSummary(s))
 		rows = append(rows, line) // 存未截断的原文：尺寸变化后要按新宽度重算折行高度
 		if p.size.Cols > 0 {
 			line = term.Truncate(line, p.size.Cols-1)
@@ -239,15 +240,15 @@ func pickSession(con readline.Console, list []agent.SessionInfo, out io.Writer, 
 // 每行截断按终端显示列（cols <= 0 不截断），避免长摘要在窄终端折行打乱菜单。
 func pickByNumber(list []agent.SessionInfo, out *output, cols int) (int, bool) {
 	var b strings.Builder
-	b.WriteString(PickNumTitle)
+	b.WriteString(texts.PickNumTitle)
 	for i, s := range list {
-		line := fmt.Sprintf("  %-3d "+SessRow, i+1, "", s.ID, s.ModTime.Format("01-02 15:04"), s.Msgs, sessSummary(s))
+		line := fmt.Sprintf("  %-3d "+texts.SessRow, i+1, "", s.ID, s.ModTime.Format("01-02 15:04"), s.Msgs, sessSummary(s))
 		if cols > 0 {
 			line = term.Truncate(line, cols-1)
 		}
 		b.WriteString(line + "\n")
 	}
-	b.WriteString(PickNumPrompt)
+	b.WriteString(texts.PickNumPrompt)
 	out.emit(KindNotice, b.String())
 	var n int
 	if _, err := fmt.Fscan(os.Stdin, &n); err != nil || n < 1 || n > len(list) {

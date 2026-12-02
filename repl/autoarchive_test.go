@@ -7,6 +7,7 @@ import (
 
 	"github.com/LaoQi/battlelab/agent"
 	"github.com/LaoQi/tanya/readline"
+	"github.com/LaoQi/tanya/texts"
 )
 
 func newAutoArchiveAgent(t *testing.T, dir string, threshold, keep int) *agent.Agent {
@@ -103,7 +104,7 @@ func TestAutoArchivePromptDecline(t *testing.T) {
 			out, errb := runAutoArchivePrompt(t, a, typed(answer)...)
 
 			got := out.String()
-			if !strings.Contains(got, MsgArchiveCancel) {
+			if !strings.Contains(got, texts.MsgArchiveCancel) {
 				t.Errorf("应提示已取消: %q", got)
 			}
 			if strings.Contains(got, "已归档") {

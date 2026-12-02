@@ -9,6 +9,7 @@ import (
 
 	"github.com/LaoQi/tanya/notify"
 	"github.com/LaoQi/tanya/render/term"
+	"github.com/LaoQi/tanya/texts"
 )
 
 // NotifyReason 标记通知原因：触发语义归 REPL（什么事件值得打扰用户），行为归 Notifier。
@@ -61,17 +62,17 @@ func payloadOf(n Notification) (notify.Notification, bool) {
 	var t notify.Notification
 	switch n.Reason {
 	case NotifyNeedInput:
-		t = notify.Notification{Content: fmt.Sprintf(MsgNotifyInputFmt, n.Tool), Kind: notifyKindInput}
+		t = notify.Notification{Content: fmt.Sprintf(texts.MsgNotifyInputFmt, n.Tool), Kind: notifyKindInput}
 	case NotifyTurnDone:
 		if n.Failed {
-			t = notify.Notification{Content: fmt.Sprintf(MsgNotifyFailedFmt, turnDuration(n.Duration)), Kind: notifyKindFailed}
+			t = notify.Notification{Content: fmt.Sprintf(texts.MsgNotifyFailedFmt, turnDuration(n.Duration)), Kind: notifyKindFailed}
 		} else {
-			t = notify.Notification{Content: fmt.Sprintf(MsgNotifyDoneFmt, turnDuration(n.Duration)), Kind: notifyKindDone}
+			t = notify.Notification{Content: fmt.Sprintf(texts.MsgNotifyDoneFmt, turnDuration(n.Duration)), Kind: notifyKindDone}
 		}
 	default:
 		return notify.Notification{}, false
 	}
-	t.Title = clampLine(NotifyTitle, notifyTitleMax)
+	t.Title = clampLine(texts.NotifyTitle, notifyTitleMax)
 	t.Content = clampLine(t.Content, notifyContentMax)
 	return t, true
 }

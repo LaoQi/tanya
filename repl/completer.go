@@ -11,6 +11,7 @@ import (
 
 	"github.com/LaoQi/battlelab/agent"
 	"github.com/LaoQi/tanya/readline"
+	"github.com/LaoQi/tanya/texts"
 )
 
 var slashCommands = []string{"/help", "/new", "/switch", "/load", "/archive", "/fork", "/next", "/stat", "/history", "/export", "/model", "/think", "/reasoning", "/theme", "/exit", "/quit"}
@@ -339,7 +340,7 @@ func (c *completer) complete(line string) []readline.Completion {
 			if strings.HasPrefix(s.ID, prefix) {
 				out = append(out, readline.Completion{
 					Insert:  "/load " + s.ID,
-					Display: fmt.Sprintf(PickCompleteItem, s.ID, s.ModTime.Format("01-02 15:04"), s.Msgs, sessSummary(s)),
+					Display: fmt.Sprintf(texts.PickCompleteItem, s.ID, s.ModTime.Format("01-02 15:04"), s.Msgs, sessSummary(s)),
 				})
 			}
 		}

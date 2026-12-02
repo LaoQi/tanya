@@ -1,4 +1,4 @@
-package workspace
+package cli
 
 import (
 	"os"
@@ -7,20 +7,13 @@ import (
 	"testing"
 
 	"github.com/LaoQi/battlelab/agent"
+	"github.com/LaoQi/tanya/texts"
 )
 
-func isolatePromptEnv(t *testing.T) {
+func isolateHomeWorkdir(t *testing.T) string {
 	t.Helper()
-	tmp := t.TempDir()
-	t.Setenv("HOME", tmp)
-	old, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chdir(tmp); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chdir(old) })
+	t.Setenv("HOME", t.TempDir())
+	return initWorkdir(t)
 }
 
 func initConfig(t *testing.T) *agent.Config {
@@ -41,7 +34,7 @@ func initConfig(t *testing.T) *agent.Config {
 	}
 }
 
-func entryOf(t *testing.T, rep *InitReport, rel string) InitEntry {
+func scaffoldEntryOf(t *testing.T, rep *scaffoldReport, rel string) scaffoldEntry {
 	t.Helper()
 	path := filepath.Join(rep.Workspace, filepath.FromSlash(rel))
 	for _, e := range rep.Entries {
@@ -50,18 +43,18 @@ func entryOf(t *testing.T, rep *InitReport, rel string) InitEntry {
 		}
 	}
 	t.Fatalf("报告缺少条目 %s: %+v", rel, rep.Entries)
-	return InitEntry{}
+	return scaffoldEntry{}
 }
 
-func initYes() InitOptions { return InitOptions{ConfirmIgnore: func() bool { return true }} }
+func initYes() scaffoldOptions { return scaffoldOptions{ConfirmIgnore: func() bool { return true }} }
 
 func TestInitWorkspaceFresh(t *testing.T) {
-	isolatePromptEnv(t)
+	isolateHomeWorkdir(t)
 	cwd, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
 	}
-	rep, err := InitWorkspace(initConfig(t), initYes())
+	rep, err := scaffoldWorkspace(initConfig(t), initYes())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +65,7 @@ func TestInitWorkspaceFresh(t *testing.T) {
 		t.Errorf("会话目录应落在新建的工作区标记内: %q", rep.SessionDir)
 	}
 	for _, rel := range []string{".tanya/sessions", ".tanya/README", ".tanya/.gitignore", "AGENTS.md"} {
-		if e := entryOf(t, rep, rel); e.Action != InitCreated {
+		if e := scaffoldEntryOf(t, rep, rel); e.Action != scaffoldCreated {
 			t.Errorf("%s 应新建: %+v", rel, e)
 		}
 	}
@@ -99,10 +92,10 @@ func TestInitWorkspaceFresh(t *testing.T) {
 }
 
 func TestInitWorkspaceIdempotent(t *testing.T) {
-	isolatePromptEnv(t)
+	isolateHomeWorkdir(t)
 	cwd, _ := os.Getwd()
 	cfg := initConfig(t)
-	first, err := InitWorkspace(cfg, initYes())
+	first, err := scaffoldWorkspace(cfg, initYes())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,12 +103,12 @@ func TestInitWorkspaceIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rep, err := InitWorkspace(cfg, initYes())
+	rep, err := scaffoldWorkspace(cfg, initYes())
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, e := range rep.Entries {
-		if e.Action != InitExists {
+		if e.Action != scaffoldExists {
 			t.Errorf("二次运行应全部跳过创建: %+v", e)
 		}
 	}
@@ -132,16 +125,16 @@ func TestInitWorkspaceIdempotent(t *testing.T) {
 }
 
 func TestInitKeepsExistingAgents(t *testing.T) {
-	isolatePromptEnv(t)
+	isolateHomeWorkdir(t)
 	cwd, _ := os.Getwd()
 	if err := os.WriteFile(filepath.Join(cwd, "AGENTS.md"), []byte("哨兵\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	rep, err := InitWorkspace(initConfig(t), initYes())
+	rep, err := scaffoldWorkspace(initConfig(t), initYes())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e := entryOf(t, rep, "AGENTS.md"); e.Action != InitExists {
+	if e := scaffoldEntryOf(t, rep, "AGENTS.md"); e.Action != scaffoldExists {
 		t.Errorf("已有 AGENTS.md 应只报告: %+v", e)
 	}
 	b, err := os.ReadFile(filepath.Join(cwd, "AGENTS.md"))
@@ -151,19 +144,19 @@ func TestInitKeepsExistingAgents(t *testing.T) {
 	if string(b) != "哨兵\n" {
 		t.Errorf("已有内容不得改动: %q", string(b))
 	}
-	if e := entryOf(t, rep, ".tanya/sessions"); e.Action != InitCreated {
+	if e := scaffoldEntryOf(t, rep, ".tanya/sessions"); e.Action != scaffoldCreated {
 		t.Errorf("仍应建立工作区标记: %+v", e)
 	}
 }
 
 func TestInitIgnoreDefaultCreate(t *testing.T) {
-	isolatePromptEnv(t)
+	isolateHomeWorkdir(t)
 	cwd, _ := os.Getwd()
-	rep, err := InitWorkspace(initConfig(t), InitOptions{})
+	rep, err := scaffoldWorkspace(initConfig(t), scaffoldOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e := entryOf(t, rep, ".tanya/.gitignore"); e.Action != InitCreated {
+	if e := scaffoldEntryOf(t, rep, ".tanya/.gitignore"); e.Action != scaffoldCreated {
 		t.Errorf("没有确认回调（非交互）时应直接新建: %+v", e)
 	}
 	b, err := os.ReadFile(filepath.Join(cwd, ".tanya", ".gitignore"))
@@ -176,14 +169,14 @@ func TestInitIgnoreDefaultCreate(t *testing.T) {
 }
 
 func TestInitIgnoreDeclined(t *testing.T) {
-	isolatePromptEnv(t)
+	isolateHomeWorkdir(t)
 	cwd, _ := os.Getwd()
-	rep, err := InitWorkspace(initConfig(t), InitOptions{ConfirmIgnore: func() bool { return false }})
+	rep, err := scaffoldWorkspace(initConfig(t), scaffoldOptions{ConfirmIgnore: func() bool { return false }})
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := entryOf(t, rep, ".tanya/.gitignore")
-	if e.Action != InitSkipped || e.Reason != MsgInitSkipDeclined {
+	e := scaffoldEntryOf(t, rep, ".tanya/.gitignore")
+	if e.Action != scaffoldSkipped || e.Reason != texts.MsgInitSkipDeclined {
 		t.Errorf("应报告跳过与原因: %+v", e)
 	}
 	if _, err := os.Stat(filepath.Join(cwd, ".tanya", ".gitignore")); !os.IsNotExist(err) {
@@ -192,19 +185,19 @@ func TestInitIgnoreDeclined(t *testing.T) {
 }
 
 func TestInitPartialWorkspace(t *testing.T) {
-	isolatePromptEnv(t)
+	isolateHomeWorkdir(t)
 	cwd, _ := os.Getwd()
 	if err := os.MkdirAll(filepath.Join(cwd, ".tanya", "sessions"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	rep, err := InitWorkspace(initConfig(t), initYes())
+	rep, err := scaffoldWorkspace(initConfig(t), initYes())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e := entryOf(t, rep, ".tanya/sessions"); e.Action != InitExists {
+	if e := scaffoldEntryOf(t, rep, ".tanya/sessions"); e.Action != scaffoldExists {
 		t.Errorf("已有会话目录应只报告: %+v", e)
 	}
-	if e := entryOf(t, rep, "AGENTS.md"); e.Action != InitCreated {
+	if e := scaffoldEntryOf(t, rep, "AGENTS.md"); e.Action != scaffoldCreated {
 		t.Errorf("缺 AGENTS.md 时应补齐: %+v", e)
 	}
 }
@@ -216,12 +209,12 @@ func TestInitFailOnBlockedPaths(t *testing.T) {
 		want string
 		dir  bool
 	}{
-		{"AGENTS.md 是目录", "AGENTS.md", MsgInitNotFile, true},
-		{"sessions 是文件", ".tanya/sessions", MsgInitNotDir, false},
+		{"AGENTS.md 是目录", "AGENTS.md", texts.MsgInitNotFile, true},
+		{"sessions 是文件", ".tanya/sessions", texts.MsgInitNotDir, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			isolatePromptEnv(t)
+			isolateHomeWorkdir(t)
 			cwd, _ := os.Getwd()
 			path := filepath.Join(cwd, filepath.FromSlash(c.rel))
 			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -236,7 +229,7 @@ func TestInitFailOnBlockedPaths(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = InitWorkspace(initConfig(t), initYes())
+			_, err = scaffoldWorkspace(initConfig(t), initYes())
 			if err == nil {
 				t.Fatal("应报错")
 			}
@@ -248,10 +241,10 @@ func TestInitFailOnBlockedPaths(t *testing.T) {
 }
 
 func TestInitThenNewUsesLocalSession(t *testing.T) {
-	isolatePromptEnv(t)
+	isolateHomeWorkdir(t)
 	cwd, _ := os.Getwd()
 	cfg := initConfig(t)
-	if _, err := InitWorkspace(cfg, initYes()); err != nil {
+	if _, err := scaffoldWorkspace(cfg, initYes()); err != nil {
 		t.Fatal(err)
 	}
 	a, err := agent.New(cfg)
@@ -268,10 +261,10 @@ func TestInitThenNewUsesLocalSession(t *testing.T) {
 }
 
 func TestInitExplicitGlobalKeepsMarker(t *testing.T) {
-	isolatePromptEnv(t)
+	isolateHomeWorkdir(t)
 	cfg := initConfig(t)
 	cfg.SessionMode = "global"
-	rep, err := InitWorkspace(cfg, initYes())
+	rep, err := scaffoldWorkspace(cfg, initYes())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,19 +272,19 @@ func TestInitExplicitGlobalKeepsMarker(t *testing.T) {
 		!strings.HasSuffix(rep.SessionDir, "sessions") {
 		t.Errorf("显式 global 应如实报告落点: %q（应在 %s 下）", rep.SessionDir, want)
 	}
-	if e := entryOf(t, rep, ".tanya/sessions"); e.Action != InitCreated {
+	if e := scaffoldEntryOf(t, rep, ".tanya/sessions"); e.Action != scaffoldCreated {
 		t.Errorf("工作区标记仍应创建: %+v", e)
 	}
 }
 
 func TestInitReadmeContent(t *testing.T) {
-	isolatePromptEnv(t)
+	isolateHomeWorkdir(t)
 	cwd, _ := os.Getwd()
-	rep, err := InitWorkspace(initConfig(t), initYes())
+	rep, err := scaffoldWorkspace(initConfig(t), initYes())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e := entryOf(t, rep, ".tanya/README"); e.Action != InitCreated {
+	if e := scaffoldEntryOf(t, rep, ".tanya/README"); e.Action != scaffoldCreated {
 		t.Errorf(".tanya/README 应新建: %+v", e)
 	}
 	b, err := os.ReadFile(filepath.Join(cwd, ".tanya", "README"))
@@ -309,7 +302,7 @@ func TestInitReadmeContent(t *testing.T) {
 }
 
 func TestInitReadmeNotOverwritten(t *testing.T) {
-	isolatePromptEnv(t)
+	isolateHomeWorkdir(t)
 	cwd, _ := os.Getwd()
 	if err := os.MkdirAll(filepath.Join(cwd, ".tanya"), 0o755); err != nil {
 		t.Fatal(err)
@@ -318,11 +311,11 @@ func TestInitReadmeNotOverwritten(t *testing.T) {
 	if err := os.WriteFile(path, []byte("用户自定内容\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	rep, err := InitWorkspace(initConfig(t), initYes())
+	rep, err := scaffoldWorkspace(initConfig(t), initYes())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e := entryOf(t, rep, ".tanya/README"); e.Action != InitExists {
+	if e := scaffoldEntryOf(t, rep, ".tanya/README"); e.Action != scaffoldExists {
 		t.Errorf("既有 README 应跳过: %+v", e)
 	}
 	b, err := os.ReadFile(path)

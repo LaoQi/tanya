@@ -1,4 +1,4 @@
-package repl
+package texts
 
 const UsageHead = `用法: tanya [模式] [选项]
 

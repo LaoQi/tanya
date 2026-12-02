@@ -15,6 +15,7 @@ import (
 	"github.com/LaoQi/battlelab/agent"
 	"github.com/LaoQi/tanya/readline"
 	"github.com/LaoQi/tanya/render/term"
+	"github.com/LaoQi/tanya/texts"
 )
 
 func sseChunk(w http.ResponseWriter, delta map[string]any) {
@@ -97,7 +98,7 @@ func TestTurnHotkeyEmptySegNotice(t *testing.T) {
 		t.Errorf("空段开档应提示下一段生效: %q", got)
 	}
 	tn.Hotkey(readline.KeyEvent{Code: readline.KeyCtrlO})
-	if got := term.Strip(out.String()); !strings.Contains(got, MsgReasoningOff) {
+	if got := term.Strip(out.String()); !strings.Contains(got, texts.MsgReasoningOff) {
 		t.Errorf("空段关档应提示已关: %q", got)
 	}
 	tn.End(nil)
@@ -149,7 +150,7 @@ func TestTurnHotkeyOnWithoutDelta(t *testing.T) {
 	if strings.Contains(got, "思考结束") {
 		t.Errorf("无内容关档不应收尾: %q", got)
 	}
-	if !strings.Contains(got, MsgReasoningOff) {
+	if !strings.Contains(got, texts.MsgReasoningOff) {
 		t.Errorf("应提示已关: %q", got)
 	}
 	tn.End(nil)

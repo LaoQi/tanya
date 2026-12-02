@@ -1,4 +1,4 @@
-package repl
+package texts
 
 const (
 	MsgErrLineFmt   = "错误: %v"
@@ -30,6 +30,12 @@ const (
 	MsgInitSessionFmt = "  会话目录 %s\n"
 	MsgInitUsage      = "用法: tanya init\n"
 	MsgConfigUsage    = "用法: tanya config\n"
+
+	MsgInitFailFmt      = "初始化失败 %s: %w"
+	MsgInitNotDir       = "已存在但不是目录"
+	MsgInitNotFile      = "已存在但不是普通文件"
+	MsgInitSkipDeclined = "如需：echo '*' > .tanya/.gitignore"
+	MsgInitNoLocalDir   = "初始化需要本地会话目录名（Config.LocalDir 为空）"
 )
 
 const (
@@ -66,8 +72,8 @@ const (
 	MsgReasonTail      = "思考结束"
 	MsgReasonDurFmt    = " · %s"
 
-	reasonRuleLeft  = "─── "
-	reasonRuleRight = " ───"
+	ReasonRuleLeft  = "─── "
+	ReasonRuleRight = " ───"
 
 	MsgThinkUnset = "思考等级: 未设置\n"
 	MsgCurEffort  = "思考等级: %s\n"
@@ -187,7 +193,7 @@ const (
 	MsgFarewellNoFile     = "会话文件 未写入（不落盘模式）"
 )
 
-const helpText = `斜杠命令：
+const HelpText = `斜杠命令：
   /help               显示帮助
   /new                开启新会话（当前会话自动保存）
   /load [id]          无参打开会话选择菜单，带 id 直接载入
@@ -222,19 +228,6 @@ const (
 	MsgAttachWaiting        = "目标正在执行中，等待回合结束…（^C 取消等待）\n"
 	MsgAttachWaitingFmt     = "目标仍在执行中（已 %s）…\n"
 )
-
-var (
-	Version   = "dev"
-	BuildTime = ""
-)
-
-func welcomeText() string {
-	ver := "tanya " + Version
-	if BuildTime != "" {
-		ver += "（构建于 " + BuildTime + "）"
-	}
-	return welcomLogo + "\n输入 /help 查看命令   " + ver + "\n\n"
-}
 
 const (
 	FlagConfig    = "配置文件"
