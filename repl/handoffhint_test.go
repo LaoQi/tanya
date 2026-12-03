@@ -152,8 +152,77 @@ func TestHandoffHintSkippedForNextCommand(t *testing.T) {
 			t.Fatalf("/next 路径不应再注入提醒: %+v", hist)
 		}
 	}
-	if h.fired() {
-		t.Error("/next 轮不应记为已提醒")
+	if !h.fired() {
+		t.Error("/next 轮应把本会话的提醒标成已用")
+	}
+}
+
+// 交接后的续跑轮（runPrompt cont=true）不整轮抑制：工具轮把上下文推过阈值时必须注入。
+// 回归：20261203-141746 一个交接续跑回合跑了 250+ 轮工具调用、估算 357k tokens，全程静默。
+func TestHandoffHintInjectsInContinueTurn(t *testing.T) {
+	var reqs []hintReqBody
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		var body hintReqBody
+		_ = json.NewDecoder(req.Body).Decode(&body)
+		reqs = append(reqs, body)
+		w.Header().Set("Content-Type", "text/event-stream")
+		if len(reqs) == 1 {
+			sseToolArgs(w, "call-1", "echo_probe", `{}`)
+			sseUsage(w, 100000, 4)
+		} else {
+			sseChunk(w, map[string]any{"content": "接着干"})
+		}
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	t.Cleanup(srv.Close)
+
+	h := NewHandoffHint(50000)
+	a := newNextAgent(t, srv.URL, agent.WithHooks(h), agent.WithTools(echoProbeTool{}))
+	out, errb := &syncBuf{}, &syncBuf{}
+	r, err := NewREPL(a, "› ", WithStreams(NewStreams(out, errb, modeRich)), WithProfile(ttyRich()),
+		WithToolViews(testViews()), WithConsole(newFakeTerm()), WithHandoffHint(h))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 交接后：history 只剩一条摘要，由 REPL 发起续跑轮。
+	if err := a.AppendNotice("[会话交接] 上一个会话移交的进度摘要：……"); err != nil {
+		t.Fatal(err)
+	}
+	r.runPrompt("", true)
+
+	injected := false
+	for _, m := range a.History() {
+		if m.Role == "user" && strings.Contains(m.Content, "提醒阈值") {
+			injected = true
+		}
+	}
+	if !injected {
+		t.Fatalf("续跑轮达阈应注入提醒: %+v", a.History())
+	}
+	if got := strings.Count(term.Strip(out.String()), "已向模型注入交接建议"); got != 1 {
+		t.Errorf("屏幕提示应出现一次，实为 %d: %q", got, out.String())
+	}
+	if errb.String() != "" {
+		t.Errorf("不应有错误输出: %q", errb.String())
+	}
+}
+
+// /next 未交成时提醒标记保持「已用」，本会话不再提醒：/next 失败本身是更大的问题，
+// 不靠复位一个标记去掩盖它（模型没调 next_session 时 REPL 会提示「未生成交接摘要」）。
+func TestHandoffHintNextFailureKeepsReminderUsed(t *testing.T) {
+	srv := newHintServer(t) // 纯文本回答：模型不会调 next_session
+	r, h, _, _ := newHintREPL(t, 1, srv)
+	warmHint(t, r, h)
+
+	r.handleNext(nil)
+	if !h.fired() {
+		t.Fatal("/next 之后应把本会话提醒标成已用")
+	}
+	r.ask("继续干活")
+	for _, m := range r.agent.History() {
+		if m.Role == "user" && strings.Contains(m.Content, "提醒阈值") {
+			t.Fatalf("/next 失败后本会话不再提醒: %+v", m)
+		}
 	}
 }
 

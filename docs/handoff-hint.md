@@ -21,7 +21,7 @@
 
 - **注入前提两条**：`agent.FromContext(ctx)` 取得到 Agent（钩子边界由库注入）、**REPL 回合在驱动**（`render` 绑定了回合通道）。后者使单发 `tanya ask` 与库外直接调 `Ask` 的路径不参与提醒（与钩子化之前一致）。
 - **去重**：每会话一次（`done`），会话边界复位——不再需要 REPL 里 6 处显式 `resetHandoffHint()`。
-- **抑制**：`/next` 命令轮与交接后的续跑轮不提醒（`runPrompt` 入口 `mute(cont || nextPending)`，判据与文案仍留在钩子里）。
+- **抑制**：只有 `/next` 命令轮——`runPrompt` 入口对该轮调 `hint.suppress()`，把本会话的提醒标成已用（用户已下交接令，再提醒没有意义）；交接成立时 `SessionEvent` 复位同一标记。**交接后的续跑轮不抑制**：那一轮可能是任意长的工具回合（实测有 250+ 轮工具调用、估算 357k tokens 的续跑回合），整轮静默会把达阈提醒一起吞掉。`/next` 未交成时标记保持已用——模型没调 `next_session` 由 REPL 提示「未生成交接摘要」，不复位标记去掩盖更大的问题。
 - **判据口径**：`contextUsed = max(实报 ContextTokens, 本地估算 Est)`。提示文案与判据同源，避免「提示说 180K、`/stat` 显示 150K」打架。
 
 ## 3 屏幕提示行为什么要经回合通道
@@ -42,7 +42,7 @@ REPL 循环里按序渲染——顺序天然落在 `EventRequestStart` 之后、
 | c | **新增能力**：工具轮内也能注入——阈值在 tool 轮之后才达到时，提示落在 tool 结果之后、下一次请求之前 |
 | d | 单发 `tanya ask` 仍不参与（钩子未绑定回合通道 → 不注入） |
 | e | 中断/报错回滚：事实行经 `AppendNotice` 已落盘，回合回滚只回滚内存 → 该行留在会话文件里、内存里消失（重载会话会重新看到）。钩子化之前注入在回合前、不在回滚区，无此现象 |
-| f | `Continue` 续跑轮继续抑制（保语义不变） |
+| f | **`Continue` 续跑轮不再抑制**（2026-12-03 修正）：旧实现用 `mute(cont || nextPending)` 整轮静默，续跑回合长跑时达阈提醒被一起吞掉；现在续跑轮按「本会话是否已提醒 + 上下文」正常判定，抑制只由 `/next` 命令轮 `suppress()` 置位 `done` 承担 |
 | g | 阈值的 `Est` 口径略大：用户输入已在 history 里，同一回合比之前早触发一个用户输入的估算量 |
 
 ## 5 边界
@@ -65,17 +65,19 @@ r, _ := repl.NewREPL(a, "", …, repl.WithHandoffHint(hint))     // nil 即不�
 
 ## 7 测试
 
-`repl/handoffhint_test.go`：9 例既有语义（阈值口径、每会话一次、关闭、未达阈、`/next` 抑制、`/new` 后重新武装、
-`-n` 仍注入、plain 面仍上屏）+ 新增 2 例：
+`repl/handoffhint_test.go`：既有语义（阈值口径、每会话一次、关闭、未达阈、`/next` 抑制、`/new` 后重新武装、
+`-n` 仍注入、plain 面仍上屏）+ 工具轮内注入 + 回合外不参与的 2 例，以及 2026-12-03 补的两条回归：
 
 - `TestHandoffHintInjectsInsideToolRound`：mock 第 1 次返回 `tool_call` + `usage.prompt_tokens=5000` →
   断言 history 为「输入 → 带 tool_calls 的 assistant → tool → 注入 → 回答」，且**第 2 次请求末尾就是注入行**
 - `TestHandoffHintInactiveOutsideREPLTurn`：只注册钩子、不经 REPL 回合（直接 `a.Ask`）→ 不注入、不记 `done`
+- `TestHandoffHintInjectsInContinueTurn`：交接后的续跑轮（`runPrompt("", true)`）里工具轮把上下文推过阈值 → 必须注入（回归 20261203-141746 的整轮静默）
+- `TestHandoffHintNextFailureKeepsReminderUsed`：`/next` 未交成（模型没调 `next_session`）→ 标记保持已用、本会话不再提醒（固化「不掩盖更大问题」的取舍）
 
 ## 8 落地记录（2026-11-26）
 
 - `repl/handoffhint.go` 重写为 `HandoffHint`（钩子）；`repl/repl.go` 去 `hintTokens`/`hintDone`/`resetHandoffHint`，
-  `runPrompt` 只留 `mute`；`repl/turnloop.go` 绑回合通道并分发 `inHint`；`repl/flow.go` 的 `turn.hint` 负责渲染
+  `runPrompt` 只在 `/next` 命令轮调 `suppress`；`repl/turnloop.go` 绑回合通道并分发 `inHint`；`repl/flow.go` 的 `turn.hint` 负责渲染
   （`Stop` → 行 → `Waiting`）；`repl/toolview.go` 增 `Waiting()`；`main.go` 在 `agent.New` 之前造钩子
 - battlelab 侧前置：`agent.FromContext(ctx)`（钩子 ctx 携带 Agent，见其 `docs/agent-hooks.md`）
 - 验收：`gofmt -l` 干净、`go build/vet/test ./...` 全绿、`go test -race ./repl/`、`make cross`、

@@ -21,7 +21,10 @@ func contextUsed(st agent.Stats) int {
 //
 // 两个切点的分工：
 //   - BeforeRequest：判阈值 → AppendNotice（本轮请求就带提示）→ 投一行屏幕提示
-//   - SessionEvent：任一与会话边界（新建/载入/接管/分支/换工作区/交接）重新武装
+//   - SessionEvent：任一会话边界（新建/载入/接管/分支/换工作区/交接）重新武装
+//
+// 抑制只有一处：/next 命令轮由 REPL 调 suppress 把本会话的提醒标成已用（用户已下交接令）。
+// 交接后的续跑轮不抑制——那一轮可能是任意长的工具回合，整轮静默会把达阈提醒一起吞掉。
 //
 // 注入的两个前提（缺一不做）：拿到 ctx 里的 Agent（agent.FromContext）、有 REPL 回合在驱动
 // （render 绑定了回合通道）。后者使单发 `tanya ask` 与库外直接调 Ask 的路径不参与提醒。
@@ -29,7 +32,6 @@ type HandoffHint struct {
 	mu     sync.Mutex
 	tokens int
 	done   bool
-	muted  bool
 	post   func(text string, isErr bool) bool
 }
 
@@ -43,10 +45,11 @@ func (h *HandoffHint) render(post func(string, bool) bool) {
 	h.mu.Unlock()
 }
 
-// mute 抑制本回合的提醒：/next 命令轮与交接后的续跑轮保持既有「不提醒」语义。
-func (h *HandoffHint) mute(on bool) {
+// suppress 把本会话的提醒标成已用：/next 命令轮（用户已下交接令）用它抑制提醒。
+// 交接成立时 SessionEvent 会复位同一个标记，新会话照常判定。
+func (h *HandoffHint) suppress() {
 	h.mu.Lock()
-	h.muted = on
+	h.done = true
 	h.mu.Unlock()
 }
 
@@ -59,7 +62,7 @@ func (h *HandoffHint) fired() bool {
 
 func (h *HandoffHint) BeforeRequest(ctx context.Context, in agent.RequestInfo) {
 	h.mu.Lock()
-	skip := h.tokens <= 0 || h.done || h.muted || h.post == nil
+	skip := h.tokens <= 0 || h.done || h.post == nil
 	h.mu.Unlock()
 	if skip || ctx.Err() != nil {
 		return

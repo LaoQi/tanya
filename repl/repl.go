@@ -434,9 +434,10 @@ func (r *REPL) ask(q string) {
 func (r *REPL) continueTurn() { r.runPrompt("", true) }
 
 func (r *REPL) runPrompt(in string, cont bool) {
-	if r.hint != nil {
-		// /next 命令轮与交接后的续跑轮不提醒（判据与提示都留在钩子里）。
-		r.hint.mute(cont || r.nextPending)
+	if r.hint != nil && r.nextPending {
+		// /next 命令轮把本会话的提醒标成已用（用户已下交接令，再提醒没有意义）。
+		// 交接后的续跑轮不抑制：那一轮可能是任意长的工具回合，整轮静默会把达阈提醒一起吞掉。
+		r.hint.suppress()
 	}
 	r.con.Sane()
 	ctx, done := InterruptContext(r.con)

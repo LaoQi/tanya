@@ -1,3 +1,25 @@
+## 2026-12-03 fix(repl): 交接后的续跑轮不再整轮抑制提醒——修续跑回合跑到 35 万 tokens 也不提醒
+
+**起因**：一个本地工作区的 attach 实例会话 `20261203-141746` 是典型的**交接续跑回合**：
+首条 user 是交接摘要，共 524 条消息（assistant 259 / tool 262 / user 2），请求前 `Est` 在第 206 条已达 196k，
+一路涨到 **357k**，全程没有注入、没有屏幕提示。旧实现 `runPrompt` 入口 `mute(cont || nextPending)` 是**整轮**抑制：
+muted 从入口设一次、整个回合（含内部全部工具轮）都静默，只有下一次非续跑轮才解除。交接续跑轮恰好就是这种
+「没人插话、模型自己连跑几百轮工具」的回合，于是导致永久静默。
+
+**改法**：
+- 删 `HandoffHint.muted` 字段、`mute()` 方法与 `BeforeRequest` 里的判据；`done` 成为唯一的「本会话提醒已用」载体；
+- 新增 `HandoffHint.suppress()`：`/next` 命令轮由 `runPrompt` 入口调用，把本会话提醒标成已用（用户已下交接令，
+  再提醒没有意义）；交接成立时 `SessionEvent` 复位同一标记，新会话照常判定；
+- **交接后的续跑轮不再抑制**：判据只留两个事实——本会话是否已提醒、`contextUsed(Stats)` 是否达阈；
+- `/next` 未交成时标记保持已用，不做复位：模型没调 `next_session` 时 REPL 会提示「未生成交接摘要」，
+  那才是要处理的问题，不复位标记去掩盖它（该语义由用例固化）。
+
+**验证**：新增 `TestHandoffHintInjectsInContinueTurn`（交接续跑轮工具轮达阈必须注入）与
+`TestHandoffHintNextFailureKeepsReminderUsed`（`/next` 未交成后本会话不再提醒）；`TestHandoffHintSkippedForNextCommand`
+的 `fired()` 期望改为 true（抑制即置位）。两处变异复验：把入口还原成 `cont || nextPending` → 续跑轮用例失败；
+去掉 `suppress()` → `/next` 两条用例失败。`gofmt -l` 干净、`go build/vet/test ./...` 全绿、`make cross`（darwin/windows）OK、
+`make build && python3 scripts/render_audit.py` 19 项 PASS。
+
 ## 2026-12-03 chore(deps): battlelab v0.8.2 → v0.9.0（工具契约归 `tools` 门面、`ShellRuntime`）
 
 上游 `9b072c8` 发版为 **v0.9.0**（tag 与 `master` 已推 origin）。本仓已在同批改动里适配完毕，此笔只升
