@@ -32,6 +32,8 @@
 所以 `runTurn` 每回合给钩子绑一个 `post(text, isErr)` 闭包：钩子把这一行投进**本回合的事件通道**并等 ack，
 REPL 循环里按序渲染——顺序天然落在 `EventRequestStart` 之后、请求构造之前。渲染时先 `view.Stop()` 收掉心跳，
 打完提示行再 `view.Waiting()` 接上，避免状态行与提示行互相覆盖。**不新增 `agent.Event` 种类**。
+着色也在这一处（`repl/flow.go` 的 `turn.hint`）：提示行 `Warn`、注入失败行 `Error`，`Frame` 包裹并清洗外部内容；
+无颜色档（`--plain`、非 TTY）下不加 SGR。
 
 ## 4 行为变化（钩子化带来的，均属预期）
 
@@ -73,6 +75,7 @@ r, _ := repl.NewREPL(a, "", …, repl.WithHandoffHint(hint))     // nil 即不�
 - `TestHandoffHintInactiveOutsideREPLTurn`：只注册钩子、不经 REPL 回合（直接 `a.Ask`）→ 不注入、不记 `done`
 - `TestHandoffHintInjectsInContinueTurn`：交接后的续跑轮（`runPrompt("", true)`）里工具轮把上下文推过阈值 → 必须注入（回归 20261203-141746 的整轮静默）
 - `TestHandoffHintNextFailureKeepsReminderUsed`：`/next` 未交成（模型没调 `next_session`）→ 标记保持已用、本会话不再提醒（固化「不掩盖更大问题」的取舍）
+- `TestHandoffHintLineStyled`：提示行 `Warn`、失败行 `Error`，失败行里的 ESC 被清洗；plain 面不带 SGR
 
 ## 8 落地记录（2026-11-26）
 

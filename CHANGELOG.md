@@ -1,3 +1,9 @@
+## 2026-12-03 style(repl): 交接提醒行加语义色（提示行 Warn、注入失败行 Error）
+
+着色放在表现层 `repl/flow.go` 的 `turn.hint`，用 `sem.*.With(prof).Frame` 包裹：提示行 `Warn`、注入失败行 `Error`，
+`Frame` 顺带清洗外部内容，换行留在样式外。颜色随主题与 `palette` 走，`--plain`/非 TTY 下只剩纯文本。
+测试 `TestHandoffHintLineStyled` 覆盖两行着色与清洗，plain 面用例补「不含 SGR」断言；两处变异复验均拦下。
+
 ## 2026-12-03 fix(repl): 交接后的续跑轮不再整轮抑制提醒——修续跑回合跑到 35 万 tokens 也不提醒
 
 **起因**：一个本地工作区的 attach 实例会话 `20261203-141746` 是典型的**交接续跑回合**：

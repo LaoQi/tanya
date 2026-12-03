@@ -274,6 +274,28 @@ func TestHandoffHintPlainStillPrints(t *testing.T) {
 	if !strings.Contains(out.String(), "已向模型注入交接建议") {
 		t.Errorf("plain 面提示行属命令反馈，应上屏: %q", out.String())
 	}
+	if strings.Contains(out.String(), "\x1b[") {
+		t.Errorf("无颜色档不应出现 SGR: %q", out.String())
+	}
+}
+
+// 提示行走 Warn 色、注入失败行走 Error 色；失败行里的外部内容（可能内嵌服务端返回体）仍被清洗。
+// 直接投 turn.hint：着色是表现层的事，与请求路径无关。
+func TestHandoffHintLineStyled(t *testing.T) {
+	r, out, errb := newTestREPLMode(t, newFakeTerm(), modeRich, ttyRich())
+	tr := r.beginTurn(nil)
+	hint := "上下文约 196.0k tokens 达提醒阈值 196.0k，已向模型注入交接建议"
+	fail := "注入交接建议失败: 服务端返回体"
+	tr.hint(hintLine{text: hint + "\n"})
+	tr.hint(hintLine{text: "注入交接建议失败: \x1b[31m服务端返回体\x1b[0m\n", isErr: true})
+	r.view.Stop()
+
+	if want := r.sem.Warn.With(ttyRich()).Frame(hint) + "\n"; !strings.Contains(out.String(), want) {
+		t.Errorf("提示行应套 Warn 色：got %q want 含 %q", out.String(), want)
+	}
+	if want := r.sem.Error.With(ttyRich()).Frame(fail) + "\n"; !strings.Contains(errb.String(), want) {
+		t.Errorf("失败行应套 Error 色且清洗 ESC：got %q want 含 %q", errb.String(), want)
+	}
 }
 
 // echoProbeTool 是工具轮的桩：让 BeforeRequest 在 tool 轮之后才可能达阈。

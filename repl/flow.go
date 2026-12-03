@@ -2,6 +2,8 @@ package repl
 
 import (
 	"errors"
+	"strings"
+
 	"github.com/LaoQi/tanya/render"
 	"github.com/LaoQi/tanya/render/ir"
 	"github.com/LaoQi/tanya/render/markdown"
@@ -121,12 +123,18 @@ func (t *turn) Handle(e agent.Event) {
 
 // hint 渲染钩子在回合内投来的一行（提示行 / 注入失败的错误行）：先收掉等待心跳，
 // 写完再接上，避免状态行与提示行互相覆盖。
+//
+// 提示行整行套 Warn 语义色（它是要人注意的提醒），失败行套 Error 色；换行留在样式之外，
+// reset 序列不会落到下一行行首。Frame 顺带清洗外部内容——失败行的错误信息可能内嵌服务端
+// 返回体，出错路径同样要抹掉 ESC 与控制字符。
 func (t *turn) hint(l hintLine) {
 	t.r.view.Stop()
+	body := strings.TrimSuffix(l.text, "\n")
+	nl := l.text[len(body):] // 至多一个换行，留在样式之外
 	if l.isErr {
-		t.f.st.err.emitText(KindError, l.text)
+		t.f.st.err.emit(KindError, t.f.sem.Error.With(t.f.prof).Frame(body)+nl)
 	} else {
-		t.f.emit(KindNotice, l.text)
+		t.f.emit(KindNotice, t.f.sem.Warn.With(t.f.prof).Frame(body)+nl)
 	}
 	t.r.view.Waiting()
 }
