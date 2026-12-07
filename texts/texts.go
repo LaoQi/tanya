@@ -235,7 +235,9 @@ const (
 	MsgAttachTakeoverFailed = "接管未成立（对端未确认），本进程继续运行\n"
 	MsgAttachDisabled       = "attach: 运行实例注册失败，本进程不可被接管\n"
 	MsgAttachTakenOverFmt   = "已接管会话 %s（来自另一进程 · %s）\n"
-	MsgAttachWaiting        = "目标正在执行中，等待回合结束…（^C 取消等待）\n"
+	MsgAttachSeamFmt        = "本回合已在请求间隙移交（已跑完 %d 轮，回合未完成）\n"
+	MsgAttachResume         = "接管于回合中途，继续执行未完成的回合…\n"
+	MsgAttachWaiting        = "目标正在执行中，等待请求间隙…（^C 取消等待）\n"
 	MsgAttachWaitingFmt     = "目标仍在执行中（已 %s）…\n"
 )
 

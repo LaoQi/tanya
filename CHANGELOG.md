@@ -1,3 +1,31 @@
+## 2026-12-07 feat(attach): 交接点下移到回合内请求间隙（不再等整回合结束）
+
+**起因**：接管只能在回合出口发生——忙碌时非 force 一律「等回合自然结束」。多轮工具回合可以跑几分钟到几十分钟，
+用户眼睁睁看着 A 把整轮跑完才拿到会话；而回合内部每轮请求之间本来就是合法历史边界（上一轮 `assistant(tool_calls)`
+与全部 `tool` 结果已回填落盘、下一次请求尚未构造）。
+
+**改法**：
+- `repl/turnloop.go` 的 `sinkWrap.Emit` 把既有 `EventToolStart` 的 ack 握手扩到 `EventRequestStart`；
+  `runTurn` 主循环在 `t.Handle` 之后、放行 agent 之前调 `trySeamTakeover(round)`，成功则 `cancelTurn()` 中止回合并返回
+  `errSeamHandover`（agent 侧的下一轮请求因 ctx 取消不会发出，会话已冻结，内存里的中断事实行不落盘）。
+- `repl/attach.go` 新增 `trySeamTakeover`：无挂起或挂起为 force 时零动作（force 仍是直连取消回合）；
+  有非 force 挂起就地走既有 `settleTakeover`（三步顺序、回滚、取消提示全部复用），成功置 `seamDone`。
+- `repl/repl.go`：`runPrompt` 遇 `errSeamHandover` 只做 `turn.abandon()`（停心跳、结算缓冲、解绑订阅，不打印回合结论），
+  跳过 `afterTurn`/`setBusy`；`Run` 循环顶部见到 `seamDone` 直接返回。
+- 协议加可选字段 `types.Result.MidTurn`（json `mid_turn`，缺省即旧的回合出口语义，握手版本不变）；
+  A 侧在 farewell 前多打一行「本回合已在请求间隙移交（已跑完 N 轮，回合未完成）」。
+- B 侧自动续跑：`repl.Run` 在 `startAttach` 之后若 `takeover.MidTurn` 为真，打印「接管于回合中途…」并 `continueTurn()`
+  把该回合跑到自然结束再进提示符（工具结果都已在历史里，不会重复执行副作用）。
+- 文案：`texts.MsgAttachSeamFmt`/`MsgAttachResume` 新增；等待行由「等待回合结束」改为「等待请求间隙」。
+
+**验证**：`gofmt -l` 干净、`go build/vet/test ./...` 全绿、`go test -race ./repl/ ./cli/ ./readline/ ./tests/` 通过、`make cross` OK。
+新增 `repl/seam_test.go` 三例：`TestTakeoverSeamHandsOverMidTurn`（工具执行中挂起 → 工具返回后在第 1 轮间隙移交，
+断言 `MidTurn`、历史 4 条、会话末尾为事实行、工具结果成对、**第 2 轮请求未发出**、A 报「已跑完 1 轮」并正常退出）、
+`TestTakeoverSeamCancelRollsBack`（间隙前关连接 → 挂起摘除、回合跑到自然结束、会话零改写、提示已取消）、
+`TestTakeoverMidTurnResumes`（B 侧按 `MidTurn` 续跑并把结果落盘）；`cli/attachproto_test.go` 的握手用例加 `MidTurn` 往返断言。
+手工 pty 端到端（`make build` + 假 SSE 上游 + 两真进程，工具 `sleep 6` 执行中发起 attach）：A 在工具结束后立刻移交接管、
+B 打印接管块并续跑出正文后进提示符。
+
 ## 2026-12-03 style(repl): 交接提醒行加语义色（提示行 Warn、注入失败行 Error）
 
 着色放在表现层 `repl/flow.go` 的 `turn.hint`，用 `sem.*.With(prof).Frame` 包裹：提示行 `Warn`、注入失败行 `Error`，

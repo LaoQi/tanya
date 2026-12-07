@@ -58,4 +58,5 @@ type Result struct {
 	Effort     string `json:"effort,omitempty"`
 	Protocol   string `json:"protocol,omitempty"`
 	Messages   int    `json:"messages,omitempty"`
+	MidTurn    bool   `json:"mid_turn,omitempty"`
 }

@@ -240,6 +240,16 @@ func (t *turn) settleMd() {
 	}
 }
 
+// abandon 是回合被移交时的收尾：停心跳、结算已上屏的缓冲，不打印任何回合结论或分隔线。
+func (t *turn) abandon() {
+	t.r.view.Stop()
+	t.flushReason()
+	t.settleMd()
+	if t.done != nil {
+		t.done()
+	}
+}
+
 func (t *turn) End(err error) {
 	dur := time.Since(t.start)
 	t.r.view.Stop()

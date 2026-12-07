@@ -74,7 +74,7 @@ func serve(t *testing.T, h Handler) (string, Entry) {
 }
 
 func TestHandshakeAndTakeover(t *testing.T) {
-	h := &fakeHandler{reply: Result{OK: true, Session: "20261012-190122", File: "/tmp/x.jsonl", Messages: 7}}
+	h := &fakeHandler{reply: Result{OK: true, Session: "20261012-190122", File: "/tmp/x.jsonl", Messages: 7, MidTurn: true}}
 	dir, e := serve(t, h)
 	if e.Title != "标题" || e.TTY != "pts/3" || e.State != StateIdle {
 		t.Fatalf("entry 字段丢失: %+v", e)
@@ -94,7 +94,7 @@ func TestHandshakeAndTakeover(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Takeover: %v", err)
 	}
-	if !res.OK || res.Session != "20261012-190122" || res.Messages != 7 {
+	if !res.OK || res.Session != "20261012-190122" || res.Messages != 7 || !res.MidTurn {
 		t.Fatalf("结果不符: %+v", res)
 	}
 	if force, _ := h.state(); !force {

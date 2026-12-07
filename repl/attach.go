@@ -314,6 +314,24 @@ func (r *REPL) takeoverPending() bool {
 	return r.takeH != nil
 }
 
+// trySeamTakeover 在回合内的请求间隙尝试移交：无挂起（或挂起是 force）时零动作，
+// 有非 force 挂起则就地走一次 settleTakeover（成功即已交出，主循环随后中止回合）。
+func (r *REPL) trySeamTakeover(round int) bool {
+	r.takeMu.Lock()
+	h := r.takeH
+	r.takeMu.Unlock()
+	if h == nil || h.force {
+		return false
+	}
+	r.seamOn, r.seamRound = true, round
+	ok := r.settleTakeover()
+	r.seamOn = false
+	if ok {
+		r.seamDone = true
+	}
+	return ok
+}
+
 // settleTakeover 在交接点完成移交：事实行 → 冻结 → 应答 → 退出；事实行写不进、未送达或对端取消则回滚继续运行。
 func (r *REPL) settleTakeover() bool {
 	r.reportGone()
@@ -358,6 +376,9 @@ func (r *REPL) settleTakeover() bool {
 	}
 	r.clearHandover(h)
 	r.stopAttach()
+	if r.seamOn {
+		r.st.out.emit(KindNotice, fmt.Sprintf(texts.MsgAttachSeamFmt, r.seamRound))
+	}
 	r.farewell()
 	r.st.out.emit(KindDecor, texts.MsgAttachHandedOver)
 	return true
@@ -396,5 +417,6 @@ func (r *REPL) takeoverResult() types.Result {
 	res.Effort = r.agent.ReasoningEffort()
 	res.Protocol = r.agent.ApiProtocol()
 	res.Messages = len(r.agent.History())
+	res.MidTurn = r.seamOn
 	return res
 }

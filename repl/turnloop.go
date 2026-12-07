@@ -2,10 +2,14 @@ package repl
 
 import (
 	"context"
+	"errors"
 
 	"github.com/LaoQi/battlelab/agent"
 	"github.com/LaoQi/tanya/readline"
 )
+
+// errSeamHandover 是回合被移交给接管方后 runTurn 的返回值：runPrompt 据此跳过回合结算。
+var errSeamHandover = errors.New("turn handed over at request seam")
 
 type turnInKind uint8
 
@@ -36,7 +40,7 @@ type sinkWrap struct {
 
 func (w sinkWrap) Emit(e agent.Event) {
 	var ack chan struct{}
-	if e.Kind == agent.EventToolStart {
+	if e.Kind == agent.EventToolStart || e.Kind == agent.EventRequestStart {
 		ack = make(chan struct{})
 	}
 	select {
@@ -104,12 +108,24 @@ func (r *REPL) runTurn(ctx context.Context, in string, t *turn, cont bool) error
 	}()
 	keys, cancel := r.startHotkeys()
 	defer cancel()
+	round := 0
 	for {
 		select {
 		case in := <-ch:
 			switch in.kind {
 			case inAgent:
 				t.Handle(in.ev)
+				if in.ev.Kind == agent.EventRequestStart {
+					handed := r.trySeamTakeover(round)
+					round++
+					if handed {
+						r.cancelTurn()
+						if in.ack != nil {
+							close(in.ack)
+						}
+						return errSeamHandover
+					}
+				}
 				if in.ack != nil {
 					close(in.ack)
 				}

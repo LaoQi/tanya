@@ -59,6 +59,9 @@ type REPL struct {
 	takeover      *types.Result
 	turnMu        sync.Mutex
 	turnCancel    context.CancelFunc
+	seamOn        bool
+	seamRound     int
+	seamDone      bool
 }
 
 type options struct {
@@ -354,8 +357,12 @@ func (r *REPL) Run() error {
 	r.autoArchivePrompt()
 	r.startAttach()
 	defer r.stopAttach()
+	if r.takeover != nil && r.takeover.MidTurn {
+		r.st.out.emit(KindNotice, texts.MsgAttachResume)
+		r.continueTurn()
+	}
 	for {
-		if r.settleTakeover() {
+		if r.seamDone || r.settleTakeover() {
 			return nil
 		}
 		prompt := r.prompt.Render(r.prof, r.resolveVars())
@@ -448,6 +455,10 @@ func (r *REPL) runPrompt(in string, cont bool) {
 	err := r.runTurn(tctx, in, t, cont)
 	r.clearTurnCancel()
 	cancel()
+	if errors.Is(err, errSeamHandover) {
+		t.abandon()
+		return
+	}
 	t.End(err)
 	r.afterTurn()
 	r.setBusy(false)
