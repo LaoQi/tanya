@@ -1,3 +1,23 @@
+## 2026-12-09 chore(deps): battlelab v0.9.1 → v0.9.2（vbash 补 here-string / `time` / 反引号命令替换；工具描述按平台构建）
+
+上游 `733a02a` 发版为 **v0.9.2**（tag 与 `master` 已推 origin），跨五个提交：
+
+- here-string `<<<`：目标词按赋值口径展开（不分词、不 glob），无条件补一个换行后装到该 fd 作输入；
+  `n<<<` 前缀生效、同一命令多个重定向后者胜、覆盖管道 stdin。此前词法层直接报 `UnsupportedError`。
+- `time` 关键字：管道级计时，重复前缀照收，至多一个 `-p` 与一个 `--`（都置 POSIX）；格式移植 bash 的
+  `mkfmt`/`print_formatted_time`（默认与 POSIX 两套、`TIMEFORMAT` 的 `%[p][l]R|U|S|E` 与 `%P`）；
+  `user`/`sys` 取 `getrusage` 快照差值、Windows 记 0；计时块写管道自身重定向之前的 fd 2，退出码透传。
+- 反引号命令替换：结束符是第一个未转义反引号，体先做一层去转义后当完整脚本解析；体内 `)`/`}`/引号不
+  影响外层，单引号内字面、双引号内展开；顺带修 `${x:-"a}b"}` 的 `}` 提前结束。
+- vbash 工具描述：`MsgVbashDesc` 拆成 `MsgVbashDescFmt` + `MsgVbashUnsupported` +
+  `MsgVbashUnsupportedWindows`，按 `GOOS` 拼装清单（Windows 多一项进程替换），去掉「实验特性」标注。
+
+导出面变化仅 `MsgVbashDesc` 删除一处，本仓未引用该常量，**无代码适配**，只升 `go.mod`/`go.sum`。
+
+**升级方式**：`GOWORK=off go get github.com/LaoQi/battlelab@v0.9.2`，随后 `go mod tidy`。
+
+**验证**（`GOWORK=off` 走发布版）：`go mod verify`、`go build/vet ./...`、`go test ./...` 全绿、`gofmt -l` 干净。
+
 ## 2026-12-08 chore(deps): battlelab v0.9.0 → v0.9.1（管道各段共用作业进程组；`stdinTTY` 不再起 stdin 泵）
 
 上游 `b80df0c` 发版为 **v0.9.1**（tag 与 `master` 已推 origin），跨两个提交：
