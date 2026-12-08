@@ -1,3 +1,20 @@
+## 2026-12-08 chore(deps): battlelab v0.9.0 → v0.9.1（管道各段共用作业进程组；`stdinTTY` 不再起 stdin 泵）
+
+上游 `b80df0c` 发版为 **v0.9.1**（tag 与 `master` 已推 origin），跨两个提交：
+
+- 每个作业（一条管道）共用一个进程组，作业运行期该组就是终端前台组、宿主不在其中（对齐真实 bash）。
+  此前每条命令各自建组、各自 `tcsetpgrp`，一台 tty 只有一个前台组，管道各段并发启动时谁最后启动谁赢——
+  非末段的 `sudo`/`ssh`/`gpg` 于是落在后台组，继承来的 `SIGTTIN` 忽略让读 `/dev/tty` 立刻 `EIO`，
+  提示原地重打刷屏、按键永不消费。
+- `stdinTTY` 的 job 不再起 stdin 泵：它的 stdin 已直接接虚拟 tty，硬搬会把命令自己的提示回显行当成
+  「用户输入」灌回 `frameIn`（实测一次调用 16 万帧）；Windows 宿主一律用管道，仍搬运。
+
+新增 `Runner.JobID()` 与 `ctty.DefaultTTIN()`，**无 API 破坏**；本仓只升 `go.mod`/`go.sum`、无代码适配。
+
+**升级方式**：`GOWORK=off go get github.com/LaoQi/battlelab@v0.9.1`，随后 `go mod tidy`。
+
+**验证**（`GOWORK=off` 走发布版）：`go mod verify`、`go build/vet ./...`、`go test ./...` 全绿、`gofmt -l` 干净。
+
 ## 2026-12-07 feat(attach): 交接点下移到回合内请求间隙（不再等整回合结束）
 
 **起因**：接管只能在回合出口发生——忙碌时非 force 一律「等回合自然结束」。多轮工具回合可以跑几分钟到几十分钟，
