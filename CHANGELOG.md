@@ -17,6 +17,18 @@
 **验证**（`GOWORK=off` 走发布版）：`go build/vet ./...`、`go test ./...` 全绿；工作区模式（`go.work`）下
 `go test ./...` 同样全绿；端到端假 SSE（两块 content 后断连）与 502 均按预期把 user 与半截内容写入会话文件。
 
+## 2026-12-09 docs: 修正 vbash 不支持构造清单（反引号 / `<<<` / 进程替换已支持）
+
+**起因**：battlelab v0.9.2 已补齐反引号命令替换、here-string `<<<` 与 `time`，工具描述也改成按平台
+生成；但 `config.example.yaml` 与 `docs/design.md` 仍把反引号与 `<<<` 列在「不支持」里，其中
+`design.md` 还把已在 POSIX 支持的进程替换一并列为不支持。
+
+**改法**：`config.example.yaml` 的 `shell` 注释、`docs/design.md` 的 vbash 接线 ③ 统一改为当前口径：
+`case`/`[[ ]]`/`(( ))` 语句/数组/`select`/`coproc` 报错；进程替换只在 Windows（无命名管道）不可用。
+
+**验证**：三处清单与 battlelab `docs/vbash-capability.md` §3.2 及 `tools/shell` 的平台化工具描述逐项核对，
+不再出现已支持的构造。
+
 ## 2026-12-09 chore(deps): battlelab v0.9.1 → v0.9.2（vbash 补 here-string / `time` / 反引号命令替换；工具描述按平台构建）
 
 上游 `733a02a` 发版为 **v0.9.2**（tag 与 `master` 已推 origin），跨五个提交：

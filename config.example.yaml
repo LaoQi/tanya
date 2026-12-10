@@ -95,7 +95,7 @@ tool_output_lines: 20
 
 # run_shell 使用的 shell：名字或绝对路径（如 bash、zsh、/usr/bin/fish），缺省自动探测
 # 特殊值 vbash（默认）= 内置 bash 解释器进程内执行，不起 shell 子进程；命令按 bash 写法书写，
-#   不支持的构造（case/[[ ]]/反引号/<<</数组等）直接报错、不回落系统 shell，interactive: true 不受影响
+#   不支持的构造（case/[[ ]]/(( ))/数组/select/coproc 等；Windows 另含进程替换）直接报错、不回落系统 shell，interactive: true 不受影响
 #   它与 bash/zsh 等是同一层级的选择，要让命令走系统 shell 就显式写成 shell: bash
 # Windows 依次尝试 pwsh → powershell（Windows PowerShell 5.1 兜底）；Linux/macOS 依次尝试 bash → sh → ash；
 #   全部落空（含配置的 shell 不存在）则启动报错退出
