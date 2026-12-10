@@ -1,3 +1,18 @@
+## 2026-12-11 chore(deps): battlelab v0.9.3 → v0.9.4（agent_custom 外部键与写前闸门）
+
+上游 `af75bea` 发版为 **v0.9.4**（tag 与 `master` 已推 origin）。**起因**：plan 模式需要两件库侧能力——给
+`agent_custom` 加一个宿主自己的键，以及在「写之前」拦一次（关闭方向要问用户一行确认），而键表此前封闭、
+`set` 也没有闸门。
+
+- 新增 `agent.ControlKey{Name,Writable,Desc,Read,Guard,Write}` 与 `agent.WithControlKeys`：外部键追加在内置集之后，
+  `New` 期校验（空名/重名/缺 `Read`/可写缺 `Write` 报错），库不感知外部键语义。
+- `set` 路径固定为 `可写校验 → value 非 nil → Guard(ctx,a,v) → Write`，闸门拒绝即不写、状态不变；`Invoke` 改为
+  传真实回合 ctx（此前丢弃），闸门因此可以阻塞等人工确认并随回合中断传播。
+- `agentDesc` 去掉「切换模型后 prompt cache 不复用，需重新预热」（与该文档 §4 的撤回自相矛盾）。
+- **本仓无代码适配**，只升 `go.mod`/`go.sum`；plan 模式的调用方改动见同日 feat 提交。
+
+验证：`GOWORK=off go build ./...` 通过（走发布版 v0.9.4）。
+
 ## 2026-12-10 chore(deps): battlelab v0.9.2 → v0.9.3（回合失败不再丢输入——半截内容与错误提示入 history 并落盘）
 
 上游 `a19a482` 发版为 **v0.9.3**（tag 与 `master` 已推 origin）。**起因**：网络中断时用户刚输入的那句话会
