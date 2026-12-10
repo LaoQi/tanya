@@ -45,6 +45,7 @@ type REPL struct {
 	nextPending   bool
 	nextInput     string
 	hint          *HandoffHint
+	plan          *PlanMode
 	resumeID      string
 
 	attachSrv     types.Server
@@ -80,6 +81,8 @@ type options struct {
 	resumeID  string
 	maxLines  int
 	hint      *HandoffHint
+	plan      *PlanMode
+	input     *bool
 }
 
 type Option func(*options)
@@ -137,6 +140,18 @@ func WithToolOutputLines(n int) Option {
 	return func(o *options) { o.maxLines = n }
 }
 
+// WithPlanMode 注入 plan 模式（nil = 本进程不提供 plan：agent_custom 无该键、
+// 提示符无 [plan] 标记、也不做任何注入）。
+func WithPlanMode(p *PlanMode) Option {
+	return func(o *options) { o.plan = p }
+}
+
+// WithInputCapable 注入「能否交互输入」的启动期探测结果（main 单点判定）：
+// 不给时 NewREPL 自行探测；plan 模式的装配以同一结果为准，避免两处判据漂移。
+func WithInputCapable(on bool) Option {
+	return func(o *options) { o.input = &on }
+}
+
 // WithHandoffHint 注入上下文交接提醒钩子（nil = 关闭；钩子须同时注册给 agent.WithHooks）。
 // REPL 负责给它接上回合渲染通道，屏幕提示行因此与事件同序。
 func WithHandoffHint(h *HandoffHint) Option {
@@ -172,9 +187,14 @@ func NewREPL(a *agent.Agent, promptTpl string, opts ...Option) (*REPL, error) {
 	if con == nil {
 		con = readline.NewConsole()
 	}
-	keys := con.BeginRead() == nil
-	if keys {
-		con.EndRead()
+	keys := false
+	if o.input != nil {
+		keys = *o.input
+	} else {
+		keys = con.BeginRead() == nil
+		if keys {
+			con.EndRead()
+		}
 	}
 	ed := readline.NewEditor(con)
 	ed.SetOutput(o.st.out)
@@ -200,7 +220,7 @@ func NewREPL(a *agent.Agent, promptTpl string, opts ...Option) (*REPL, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &REPL{agent: a, ed: ed, con: con, keys: keys, showReasoning: o.reasoning, notifier: o.notifier, st: o.st, takeover: o.takeover, attachNew: o.attachNew, resumeID: o.resumeID, hint: o.hint, promptTpl: promptTpl, prompt: tpl, sch: sch, sem: sem, palette: o.palette}
+	r := &REPL{agent: a, ed: ed, con: con, keys: keys, showReasoning: o.reasoning, notifier: o.notifier, st: o.st, takeover: o.takeover, attachNew: o.attachNew, resumeID: o.resumeID, hint: o.hint, plan: o.plan, promptTpl: promptTpl, prompt: tpl, sch: sch, sem: sem, palette: o.palette}
 	r.prof = o.prof
 	r.rend = render.NewThemedRenderer(r.prof, sch.MD)
 	ed.SetStyles(sem.Dim.With(r.prof), sem.Accent.With(r.prof))
@@ -366,6 +386,9 @@ func (r *REPL) Run() error {
 			return nil
 		}
 		prompt := r.prompt.Render(r.prof, r.resolveVars())
+		if r.plan != nil && r.plan.Active() {
+			prompt = r.sem.Warn.With(r.prof).Sprint(texts.MsgPlanMark) + prompt
+		}
 		line, err := r.ed.Readline(prompt)
 		if errors.Is(err, readline.ErrTakeover) {
 			if r.settleTakeover() {

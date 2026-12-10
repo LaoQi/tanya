@@ -9,6 +9,7 @@
 - **以 shell 为核心**：模型通过 `run_shell` 执行命令，默认交内置 bash 子集解释器（`vbash`）进程内跑，也可指定系统 shell；需要人应答的程序（`sudo`/`ssh`/`gpg`）用 `interactive: true` 借出真实终端，结束后终端状态自动复原
 - **OpenAI 兼容双协议**：`responses`（默认）与 `chat`，SSE 流式输出；思维链随会话保存并回传，多轮工具调用间推理链不断
 - **会话可管理**：JSONL 持久化、`/load` 恢复、`/fork` 分支、`/archive` 归档成 zip 卷、`/next` 交接摘要、`tanya attach` 跨终端接管
+- **计划模式**：模型可自己进「只调研、只给方案、不动手」的状态（提示符显示 `[plan]`），退出时先向你确认一行，之后才按方案实施；没有任何开关命令，直接用人话指挥
 - **项目上下文**：`AGENTS.md` 全局 + 工作区两层自动注入系统提示，会话级快照便于 prompt cache 命中
 - **读图**：模型可用 `read_image` 主动读本地图片，你在输入里用 `@路径` 给它指路
 - **终端体验**：流式 markdown 渲染、七套配色主题、实时 token 用量与缓存命中、可选思维链显示、回合结束通知
@@ -208,7 +209,7 @@ tanya attach --prune     # 清理崩溃/SIGKILL 留下的陈旧注册
 | `get_env` | 环境变量查询（疑似敏感变量拒绝） |
 | `calc` | 四则运算求值 |
 | `next_session` | 交接上下文并开启新会话（`summary` 必填，`continue` 缺省自动继续，`workspace` 可把新会话开到另一个项目目录） |
-| `agent_custom` | 运行时自调：读写 `model`/`reasoning_effort`，只读 `models`/`usage`/`stat`/`sessions`/`config_path`/`attach`（改动仅本次会话有效） |
+| `agent_custom` | 运行时自调：读写 `model`/`reasoning_effort`/`plan`，只读 `models`/`usage`/`stat`/`sessions`/`config_path`/`attach`（改动仅本次会话有效；`plan` 退出需用户确认） |
 
 **`interactive: true` 是硬要求**：需要人应答的程序（`sudo`/`ssh`/`gpg`/`read`）必须显式标记，否则命令拿不到终端、会静默挂到超时。全屏交互程序（`vim`/`top` 类）不在支持范围。
 
@@ -225,6 +226,7 @@ tanya attach --prune     # 清理崩溃/SIGKILL 留下的陈旧注册
 |---|---|
 | [docs/design.md](docs/design.md) | 核心设计与各模块行为细节（权威） |
 | [docs/attach.md](docs/attach.md) | 接管运行实例 |
+| [docs/plan-mode.md](docs/plan-mode.md) | plan 模式（只给方案不动手，退出需确认） |
 | [docs/multimodal.md](docs/multimodal.md) | 读图与 `@` 引用 |
 | [docs/interactive-tty.md](docs/interactive-tty.md) | 交互命令与终端借出 |
 | [docs/terminal-caps.md](docs/terminal-caps.md) | 平台与终端能力降级矩阵 |

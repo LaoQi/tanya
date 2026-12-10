@@ -1,3 +1,30 @@
+## 2026-12-11 feat: plan 模式——只调研给方案不动手，退出需用户确认
+
+**起因**：模型常在工作区里「边想边改」，方案没定就先动手。需要一个「只给方案、不改动」的状态：由模型自己判断何时进（实现路径没定、需要用户拍板时），由用户用人话指挥何时退。
+
+**设计口径**（用户确认，落地不加不减）：
+
+- **无 `/plan` 命令、无启动参数、无配置键**：唯一开关是模型经 `agent_custom` 的 `plan` 键（`on`/`off`），用户用自然语言指挥。
+- **纯提示层**：不拦工具、不做沙箱，破坏性操作仍靠既有提示词纪律约束；状态落在 history 里，因此会话文件自带状态。
+- **关闭方向需用户二次确认**：经 battlelab 新增的外部键写前闸门（`ControlKey.Guard`）在回合内问一行，`y`/`yes` 才关。
+- **无交互输入即整体不装配**：`canInput` 为假或 `ask` 单发模式时，模型看不到 `plan` 键、提示符无标记、无任何注入——不做「跳过确认放行」的降级，也不做历史残留对账。
+
+**改动**（表现层与装配在 tanya，扩展点在 battlelab v0.9.4）：
+
+- `repl/planmode.go`（新）：`PlanMode`——进程态 `on` + 一回合一次的确认通道；`ControlKey()` 交出去的是 `agent.ControlKey`（`Read`/`Guard`/`Write`）；`set` 成功后 `AppendNotice` 写事实行（`系统提示：已进入/已退出 plan 模式…`，两个前缀常量在 `texts`）；`planMarkedOn` 从历史尾部找第一条事实行推导状态；`BeforeRequest` 只在 `Turn==0` 且开着时注入（历史缺入口指令 → 完整指令，否则一行提醒）；`SessionEvent` 按边界处理（`SessionNew` 复位、`SessionLoad`/`SessionAdopt` 按历史推导、其余保持并补注入）；闸门「开启不拦、已关闭时幂等放行、关闭需确认」。
+- `repl/turnloop.go`：新增回合内事件 `inConfirm`（与 `inHint` 同一通道）——`view.Stop()` → `Editor.Readline` 读一行 → `view.Waiting()` → 回填结果；`^C` 走 `readline.ErrInterrupt` 时 `cancelTurn()` 中断整回合并把 `未关闭：用户中断了确认。` 回给模型；`runTurn` 绑定/解绑 `plan.render`（绑定即复位「本回合已询问」）。
+- `repl/repl.go`：`plan` 字段 + `WithPlanMode` / `WithInputCapable`；`Run` 每轮现读 `Active()` 给提示符加 `[plan] ` 前缀（warn 语义色）；`NewREPL` 的按键能力优先进注入值、否则自探回落（与 plan 装配同一判据，避免漂移）。
+- `main.go`：启动期 `canInput := con.BeginRead() == nil`（探测后 `EndRead`）单点判定；`canInput && cmd != cli.CmdAsk` 才 `repl.NewPlanMode()`，钩子顺序 plan 先于 `HandoffHint`，并追加 `agent.WithControlKeys(plan.ControlKey())` 与 REPL 的两个 Option。
+- `texts/texts.go`：plan 文案块（键描述、get/set 返回、闸门拒绝的四种说法、确认提示行、三个注入文本、事实行前缀）；`/help` 末尾加一行说明 `[plan]` 标记。
+
+**输入路径口径（不变量）**：回合内按键的特例只有 `Ctrl+O`（思维链显示开关），其余一律走 `Editor.Readline`。plan 的确认复用行编辑器而非第二套按键订阅——确认行上的 `^C`/`^D`/宽字符/接管打断与普通输入同源，不需要额外的按键订阅与终端状态恢复。
+
+**文档**：新增 `docs/plan-mode.md`（定位、状态与历史一致性、六种会话边界、注入时机、确认链路、`canInput` 装配、输入路径口径、不做清单、测试）；`AGENTS.md` 加 plan 约束条并修正 `agent_custom`「不入会话文件」的表述（plan 的 set 有意写事实行）；`docs/design.md` 的 `agent_custom` 段补「宿主扩展键」与内存写入的例外；`README.md` 加特性条、工具表与文档索引。
+
+**测试**：`repl/planmode_test.go`（假 SSE + 假终端 + 真回合循环）10 条——get/set 往返与幂等、非法值、开启无闸门、已关闭时放行、需要确认时先问再写、拒绝时 `Write` 未被调用、`y` 关闭 / `n` 保持开启且工具结果说明被拒 / `^C` 中断确认后保持开启、`NewSession` 复位、`LoadSession` 按历史推导、`/next` 交接后保持开启并补注入、`Turn==0` 注入完整指令与一行提醒两分支。
+
+**验证**：`go build/vet ./...`、`go test ./...`、`go test -race ./repl/`、`make cross`（darwin/windows）、`make build` + `python3 scripts/render_audit.py`（渲染审计不回归）。**真机 pty 冒烟**（`make build` + 假 SSE 慢速流，linux/amd64 xterm-256color）：① 思考期按 `Ctrl+O` 出提示行（确认前与确认后同一回合、以及下一个回合都验过，「思维链显示已开启/已关闭」都能触发、回合输出不花）；② 提示符回显与请求体里的用户输入整句一致，首字符不丢；③ 确认行之后提示符不再带 `[plan]`；④ 加 `-p` 仍能正常出确认行并生效（plain 下 `Ctrl+O` 本就不可用，与既有行为一致）。Windows Terminal 未在本机复核（`hotkeysSupported` 在 Windows 为假，确认行走的是平台无关的 `Editor.Readline`）。
+
 ## 2026-12-11 chore(deps): battlelab v0.9.3 → v0.9.4（agent_custom 外部键与写前闸门）
 
 上游 `af75bea` 发版为 **v0.9.4**（tag 与 `master` 已推 origin）。**起因**：plan 模式需要两件库侧能力——给

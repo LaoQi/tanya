@@ -203,6 +203,35 @@ const (
 	MsgFarewellNoFile     = "会话文件 未写入（不落盘模式）"
 )
 
+// plan 模式：文案既进 history（模型可见、跨进程状态推导的依据），也上屏（提示符标记与确认提示）。
+const (
+	MsgPlanMark = "[plan] "
+
+	MsgPlanKeyDesc    = "plan：取值 on/off。开启后只调研与给方案，不做任何改动；实现路径未确认时开启，用户要求实施后才关闭（关闭需用户确认）。"
+	MsgPlanGetOn      = "plan：开启（只调研与给方案）"
+	MsgPlanGetOff     = "plan：关闭"
+	MsgPlanOnDone     = "plan 模式已开启：只调研与给方案，不做改动。"
+	MsgPlanOffDone    = "plan 模式已关闭：可以按已确认的方案实施。"
+	MsgPlanAlreadyOn  = "plan 模式已是开启。"
+	MsgPlanAlreadyOff = "plan 模式已是关闭。"
+	MsgPlanBadValue   = "plan 只接受 on/off"
+
+	MsgPlanDeclined      = "未关闭：用户取消了确认。"
+	MsgPlanAskOnce       = "未关闭：本回合已询问过用户，不再重复询问。"
+	MsgPlanNoConfirm     = "未关闭：当前会话无法向用户确认。"
+	MsgPlanConfirmBadFmt = "未关闭：终端读不到确认（%v）。"
+	MsgPlanInterrupted   = "未关闭：用户中断了确认。"
+
+	MsgPlanConfirmPrompt = "[plan] 退出 plan 模式并开始实施？(y/N) > "
+
+	MsgPlanNoticeOnPrefix  = "系统提示：已进入 plan 模式"
+	MsgPlanNoticeOffPrefix = "系统提示：已退出 plan 模式"
+	MsgPlanNoticeOn        = MsgPlanNoticeOnPrefix + "——只调研与给方案，不改动任何东西（写文件、改配置、提交、删除都先不做）。方案写清改动点与文件、验证方式、风险与待确认项。用户要求实施后用 agent_custom set plan=off 关闭（需用户确认）。"
+	MsgPlanNoticeOff       = MsgPlanNoticeOffPrefix + "，可以按已确认的方案实施。"
+	MsgPlanNoticeRemind    = "系统提示：plan 模式仍在——只调研、只给方案，不改动。"
+	MsgPlanNoticeFailFmt   = "（提示行未写入会话文件：%v）"
+)
+
 const HelpText = `斜杠命令：
   /help               显示帮助
   /new                开启新会话（当前会话自动保存）
@@ -218,6 +247,7 @@ const HelpText = `斜杠命令：
   /think [level]      显示或设置思考等级（minimal/low/medium/high/max/off）
   /reasoning [on|off] 显示或切换思维链回传
   /theme [name]       显示或切换内置主题
+提示符的 [plan] 表示 plan 模式（需要规划时 AI 自行开启，说「开始实施」后它会请你确认关闭）
 直接输入内容即可与 AI 对话
 `
 

@@ -195,6 +195,10 @@ func main() {
 	home, _ := os.UserHomeDir()
 	var a *agent.Agent
 	con := readline.NewConsole()
+	canInput := con.BeginRead() == nil
+	if canInput {
+		con.EndRead()
+	}
 	rt, err := tools.NewShellRuntime(tools.ShellRuntimeConfig{
 		Shell:       cfg.Shell,
 		Home:        home,
@@ -219,19 +223,29 @@ func main() {
 		st.FailErr("", err)
 		exitNow(1)
 	}
-	var hint *repl.HandoffHint
+	var plan *repl.PlanMode
 	var hooks []agent.Hook
+	if canInput && cmd != cli.CmdAsk {
+		plan = repl.NewPlanMode()
+		hooks = append(hooks, plan)
+	}
+	var hint *repl.HandoffHint
 	if cfg.HandoffHintTokens > 0 {
 		hint = repl.NewHandoffHint(cfg.HandoffHintTokens)
 		hooks = append(hooks, hint)
 	}
-	a, err = agent.New(&cfg.Config,
+	agentOpts := []agent.Option{
 		agent.NoSave(*f.NoSave),
 		agent.WithTools(list...),
 		agent.WithSystemPrompt(systemBase(rt)),
 		agent.WithGlobalAgentsPath(config.GlobalAgentsPath()),
 		agent.WithAttachOps(cli.NewAttachOps(func() (string, bool) { return a.RunDir() }, appLog.Warn)),
-		agent.WithHooks(hooks...))
+		agent.WithHooks(hooks...),
+	}
+	if plan != nil {
+		agentOpts = append(agentOpts, agent.WithControlKeys(plan.ControlKey()))
+	}
+	a, err = agent.New(&cfg.Config, agentOpts...)
 	if err != nil {
 		st.FailErr("", err)
 		exitNow(1)
@@ -292,7 +306,10 @@ func main() {
 		st.FailErr("", err)
 		exitNow(1)
 	}
-	opts := []repl.Option{repl.WithStreams(st), repl.WithProfile(prof), repl.WithToolViews(views), repl.WithTermFacts(termFacts), repl.WithTheme(cfg.Theme, cfg.Palette), repl.WithShowReasoning(cfg.ShowReasoning), repl.WithNotifier(notifier), repl.WithToolOutputLines(cfg.ToolOutputLines), repl.WithHandoffHint(hint), repl.WithConsole(con), repl.WithAttachHost(cli.NewAttachHost)}
+	opts := []repl.Option{repl.WithStreams(st), repl.WithProfile(prof), repl.WithToolViews(views), repl.WithTermFacts(termFacts), repl.WithTheme(cfg.Theme, cfg.Palette), repl.WithShowReasoning(cfg.ShowReasoning), repl.WithNotifier(notifier), repl.WithToolOutputLines(cfg.ToolOutputLines), repl.WithHandoffHint(hint), repl.WithConsole(con), repl.WithInputCapable(canInput), repl.WithAttachHost(cli.NewAttachHost)}
+	if plan != nil {
+		opts = append(opts, repl.WithPlanMode(plan))
+	}
 	if takeover != nil {
 		opts = append(opts, repl.WithTakeover(*takeover))
 	}

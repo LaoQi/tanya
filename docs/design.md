@@ -305,9 +305,10 @@ OpenAI Responses API 兼容格式（`/responses`），**以 DeepSeek Responses A
 
 - 可写 key：`model`（非空字符串）、`reasoning_effort`（minimal/low/medium/high/max/off）——`set` 校验失败不改动状态，对下一次请求生效
 - 只读 key：`models`（服务端可用模型列表，超 50 项截断并标注总数）、`usage`（最近一次请求的上下文 tokens、缓存命中、命中率）、`stat`（会话 id、消息数、累计 token；`--no-save` 时会话显示 `(不落盘)`）、`sessions`（本工作区会话列表 + 每个会话 `.jsonl` 的绝对路径，id 倒序列前 20）、`config_path`（生效配置文件绝对路径——由 `config.Load` 写入 `Config.ConfigPath`，`-c` 优先、`~` 展开并绝对化；只回路径不回内容，读文件由模型自理，改自身配置走 `run_shell`）
+- **宿主扩展键**：`agent.WithControlKeys` 可追加键（装配期固定、库不感知语义），读/写与**写前闸门** `ControlKey.Guard` 全由宿主实现，`set` 的顺序是 `可写校验 → value 非 nil → Guard → Write`。本仓的 `plan` 键即此路（`repl.PlanMode`）：闸门在回合内向用户要一行确认，`Write` 成功后把一条事实行写进 `history`——见 `docs/plan-mode.md`，契约见 battlelab 的 `docs/agent-control-tool.md` §20
 - 只读 key 出现在 `set` 里**明确报错**（不静默忽略）；未知 `action`/`key`、缺 `value`、值非法均返回带可修建议的错误文本 (`MsgErrPrefix` 前缀)
 
-`get sessions` 只给列表与文件位置，**不读内容**——读内容交回 `run_shell`（符合「新能力优先用 shell 命令组合实现」）。依赖经窄接口 `configTarget`（`*Agent` 满足，测试可注入替身）注入，与 `shell.Tool` 的构造期注入同一风格。改动只写内存 `Config`：不落盘、不入会话文件，`/load` 或重启后回落配置文件值；`repl` 的 `{model}`/`{effort}` 占位符每轮现读 `Agent`，自动跟上，无需事件通知。`SetModel` 带空值校验（`/model` 命令共用同一路径）。形态选型与偏差记录见 battlelab 的 `docs/agent-control-tool.md`。
+`get sessions` 只给列表与文件位置，**不读内容**——读内容交回 `run_shell`（符合「新能力优先用 shell 命令组合实现」）。依赖经窄接口 `configTarget`（`*Agent` 满足，测试可注入替身）注入，与 `shell.Tool` 的构造期注入同一风格。改动只写内存 `Config`：不落盘、不入会话文件（唯一例外是宿主扩展键 `plan` 的事实行——它是状态载体，见 `docs/plan-mode.md`），`/load` 或重启后回落配置文件值；`repl` 的 `{model}`/`{effort}` 占位符每轮现读 `Agent`，自动跟上，无需事件通知。`SetModel` 带空值校验（`/model` 命令共用同一路径）。形态选型与偏差记录见 battlelab 的 `docs/agent-control-tool.md`。
 
 ### next_session（`agent/handoff.go`，会话交接）
 
