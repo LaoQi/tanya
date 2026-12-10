@@ -1,3 +1,11 @@
+## 2026-12-11 feat(main,texts): plan 开启判据进系统提示
+
+**起因**：plan 模式此前只有「进入后」的 history 注入（`docs/plan-mode.md` §4），用户说「先规划方案」的那一刻模式还没开，模型看不到那条注入，也就没人告诉它该主动进。开启与否的判断此前只写在 `agent_custom` 的 key 描述里，位置在工具段、权重偏低。
+
+**改动**：`texts.MsgPlanSystemLine`（「用户决定先规划方案时，主动打开 plan 模式。」）由 `systemBase(rt, planAvailable)` 在基座末尾（环境段之后）追加；`planAvailable` 取 `plan != nil`，与 `WithControlKeys` 同一判据——`-p`、管道、重定向等拿不到交互输入的场景不加，免得模型去调一个没装配的键。文案只写与状态无关的开启判据：系统提示是会话级快照，写「仍在/已退出」会在未开启时失真，状态仍由 history 事实行与 `get plan` 承担；plan 是什么由 `agent_custom` 的 key 描述说明，不重复。
+
+**验证**：`go build/vet ./...`、`go test ./...`、`make cross`（darwin/windows）、`make build`。新增 `TestSystemBasePlanLine`（可用时含该行、位于环境段之后；不可用时不含；常量含「先规划方案/主动/plan 模式」防删改），`TestSystemBaseAppendsEnvAfterPrompt` 随签名更新。
+
 ## 2026-12-11 feat: plan 模式——只调研给方案不动手，退出需用户确认
 
 **起因**：模型常在工作区里「边想边改」，方案没定就先动手。需要一个「只给方案、不改动」的状态：由模型自己判断何时进（实现路径没定、需要用户拍板时），由用户用人话指挥何时退。

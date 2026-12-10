@@ -105,6 +105,7 @@ if canInput && cmd != cli.CmdAsk {    // 无交互输入、或单发模式 → �
 - **`canInput` 是唯一判据**：管道输入、重定向、`--plain` 到非终端等拿不到交互输入的场景下，模型**看不到 `plan` 键**、提示符无 `[plan]` 标记、也不做任何注入——不做「跳过确认直接放行」的降级（那等于给模型一个可自行关闭的假闸门），也不做历史残留标记对账。
 - `repl.WithInputCapable` 把同一探测结果交给 REPL，`NewREPL` 的按键能力优先进注入值、否则自探回落——两处判据同源，避免「按键可用但 plan 未装配」这类漂移。
 - `handoff_hint` 钩子与 plan 同属「回内注入」，两者同时启用时 plan 的注入先发生。
+- **系统提示按 `plan != nil` 追加一行开启判据**（`texts.MsgPlanSystemLine`：「用户决定先规划方案时，主动打开 plan 模式。」），位置在基座末尾（环境段之后），判据与 `WithControlKeys` 同源——键未装配的场景不加，免得模型去调不存在的键。系统提示是会话级快照，这一行只写与状态无关的判据、不写「当前是否开启」（状态由 history 事实行与 `agent_custom get plan` 承担）；plan 的语义仍由 `agent_custom` 的 key 描述说明，不在此重复。
 
 ## 7. 表现层
 

@@ -186,12 +186,32 @@ func TestSystemPromptHasDestructiveOpGuard(t *testing.T) {
 }
 
 func TestSystemBaseAppendsEnvAfterPrompt(t *testing.T) {
-	base := systemBase(testShellRuntime(t))
+	base := systemBase(testShellRuntime(t), false)
 	if !strings.HasPrefix(base, strings.TrimRight(systemPromptFile, "\n")) {
 		t.Error("内置提示词应在基座最前")
 	}
 	if !strings.Contains(base, "\n\n# 环境\n") {
 		t.Errorf("环境段应紧随内置提示词之后: %q", base)
+	}
+}
+
+// plan 键可用时才在基座末尾追加一行开启判据；不可用（-p、管道）时不追加。
+func TestSystemBasePlanLine(t *testing.T) {
+	rt := testShellRuntime(t)
+	on := systemBase(rt, true)
+	if !strings.Contains(on, texts.MsgPlanSystemLine) {
+		t.Fatalf("plan 可用时基座应含开启判据: %q", on)
+	}
+	if strings.Index(on, texts.MsgPlanSystemLine) < strings.Index(on, "\n\n# 环境\n") {
+		t.Error("plan 行应在环境段之后")
+	}
+	if off := systemBase(rt, false); strings.Contains(off, texts.MsgPlanSystemLine) {
+		t.Errorf("plan 不可用时基座不应含该行: %q", off)
+	}
+	for _, want := range []string{"先规划方案", "主动", "plan 模式"} {
+		if !strings.Contains(texts.MsgPlanSystemLine, want) {
+			t.Errorf("开启判据缺少 %q（防被删改）", want)
+		}
 	}
 }
 

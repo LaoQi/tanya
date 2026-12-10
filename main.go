@@ -237,7 +237,7 @@ func main() {
 	agentOpts := []agent.Option{
 		agent.NoSave(*f.NoSave),
 		agent.WithTools(list...),
-		agent.WithSystemPrompt(systemBase(rt)),
+		agent.WithSystemPrompt(systemBase(rt, plan != nil)),
 		agent.WithGlobalAgentsPath(config.GlobalAgentsPath()),
 		agent.WithAttachOps(cli.NewAttachOps(func() (string, bool) { return a.RunDir() }, appLog.Warn)),
 		agent.WithHooks(hooks...),
@@ -467,9 +467,14 @@ func applyModel(cfg *config.Config, v string) {
 	}
 }
 
-// systemBase 组装注入 agent 的系统提示基座：内置提示词 + 环境段（平台与执行契约）。
-func systemBase(rt *tools.ShellRuntime) string {
-	return systemPromptFile + "\n\n" + envSection(rt)
+// systemBase 组装注入 agent 的系统提示基座：内置提示词 + 环境段（平台与执行契约）；
+// planAvailable（plan 键已装配）时再追加一行开启判据——无交互输入的场景不加，免得模型去调不存在的键。
+func systemBase(rt *tools.ShellRuntime, planAvailable bool) string {
+	base := systemPromptFile + "\n\n" + envSection(rt)
+	if planAvailable {
+		base += "\n\n" + texts.MsgPlanSystemLine
+	}
+	return base
 }
 
 // envSection 是 agent 初始化头部的环境段，由 main 组装并随基座注入。

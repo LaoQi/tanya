@@ -230,6 +230,9 @@ const (
 	MsgPlanNoticeOff       = MsgPlanNoticeOffPrefix + "，可以按已确认的方案实施。"
 	MsgPlanNoticeRemind    = "系统提示：plan 模式仍在——只调研、只给方案，不改动。"
 	MsgPlanNoticeFailFmt   = "（提示行未写入会话文件：%v）"
+
+	// MsgPlanSystemLine 在 plan 键可用时追加进系统提示：只写开启判据，plan 的语义见 agent_custom 参数描述。
+	MsgPlanSystemLine = "用户决定先规划方案时，主动打开 plan 模式。"
 )
 
 const HelpText = `斜杠命令：
