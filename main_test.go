@@ -4,7 +4,6 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -159,14 +158,17 @@ func testShellRuntime(t *testing.T) *tools.ShellRuntime {
 	return rt
 }
 
-func TestEnvSectionNoCwdAndGolden(t *testing.T) {
+// 环境段只守契约：有标题、三条键都在、不含已废弃的 CWD 行。
+// 整串 golden 是 systemBase/envSection 拼接逻辑的复述，改文案要两边同改，测不出行为。
+func TestEnvSectionKeys(t *testing.T) {
 	got := envSection(testShellRuntime(t))
-	want := "# 环境\n" +
-		"OS: " + runtime.GOOS + "/" + runtime.GOARCH + "\n" +
-		"TIMEOUT: 默认 60s（interactive 时 300s），上限 900s\n" +
-		"OUTPUT: stdout/stderr 头尾各 30KB，中间截断\n"
-	if got != want {
-		t.Errorf("envSection 全串不匹配:\n got %q\nwant %q", got, want)
+	if !strings.HasPrefix(got, "# 环境\n") {
+		t.Errorf("环境段应以标题开头: %q", got)
+	}
+	for _, key := range []string{"OS: ", "TIMEOUT: ", "OUTPUT: "} {
+		if !strings.Contains(got, key) {
+			t.Errorf("环境段缺少 %q: %q", key, got)
+		}
 	}
 	if strings.Contains(got, "CWD:") {
 		t.Error("env 头部不应含 CWD 行（agent 不再感知工作区）")
@@ -185,25 +187,26 @@ func TestSystemPromptHasDestructiveOpGuard(t *testing.T) {
 	t.Error("护栏不应使用所有权断言（已被行为指令取代）")
 }
 
-func TestSystemBaseAppendsEnvAfterPrompt(t *testing.T) {
-	base := systemBase(testShellRuntime(t), false)
-	if !strings.HasPrefix(base, strings.TrimRight(systemPromptFile, "\n")) {
-		t.Error("内置提示词应在基座最前")
-	}
-	if !strings.Contains(base, "\n\n# 环境\n") {
-		t.Errorf("环境段应紧随内置提示词之后: %q", base)
-	}
-}
-
-// plan 键可用时才在基座末尾追加一行开启判据；不可用（-p、管道）时不追加。
-func TestSystemBasePlanLine(t *testing.T) {
+// systemBase 的契约只有顺序与存在性：内置提示词在最前、环境段收尾、plan 判据（键可用时）
+// 夹在两者之间且排在自己的历史里。换行数与整串文案属于排版，改一次就要陪改，不写进测试。
+func TestSystemBase(t *testing.T) {
 	rt := testShellRuntime(t)
 	on := systemBase(rt, true)
-	if !strings.Contains(on, texts.MsgPlanSystemLine) {
+	if !strings.HasPrefix(on, systemPromptFile) {
+		t.Error("内置提示词应在基座最前")
+	}
+	iEnv, iPlan := strings.Index(on, "# 环境"), strings.Index(on, texts.MsgPlanSystemLine)
+	if iEnv < 0 {
+		t.Fatalf("基座缺环境段: %q", on)
+	}
+	if !strings.HasPrefix(on[iEnv:], envSection(rt)) {
+		t.Error("环境段应作为基座结尾")
+	}
+	if iPlan < 0 {
 		t.Fatalf("plan 可用时基座应含开启判据: %q", on)
 	}
-	if strings.Index(on, texts.MsgPlanSystemLine) < strings.Index(on, "\n\n# 环境\n") {
-		t.Error("plan 行应在环境段之后")
+	if iPlan > iEnv {
+		t.Error("plan 判据应在环境段之前")
 	}
 	if off := systemBase(rt, false); strings.Contains(off, texts.MsgPlanSystemLine) {
 		t.Errorf("plan 不可用时基座不应含该行: %q", off)

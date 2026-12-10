@@ -91,20 +91,26 @@ func TestPickerUsesWriter(t *testing.T) {
 	}
 }
 
+// 只守「块不溢出屏幕 + 确实做了窗口化 + 位置指示对」，不守窗口具体几项：
+// 项数取 visible() 的公式（Rows 减去标题与尾部余量），那是实现细节，改余量不该惊动测试。
 func TestPickerWindowFitsRows(t *testing.T) {
 	list := testSessions(40)
-	p := &sessionPicker{items: list, sem: testSem(), prof: ttyRich(), size: readline.Size{Cols: 100, Rows: 32}}
+	size := readline.Size{Cols: 100, Rows: 32}
+	p := &sessionPicker{items: list, sem: testSem(), prof: ttyRich(), size: size}
 	var buf bytes.Buffer
 	p.render(&buf)
 	s := buf.String()
-	if got, want := strings.Count(s, "\r\n"), 31; got != want {
-		t.Errorf("窗口应写 1+30 行，实际 %d: %q", got, s)
+	if got := strings.Count(s, "\r\n"); got > size.Rows-1 {
+		t.Errorf("块占 %d 行，超出屏幕可用 %d 行: %q", got, size.Rows-1, s)
 	}
-	if strings.Contains(s, list[30].ID) {
-		t.Errorf("窗口外项不应渲染: %q", s)
+	if !strings.Contains(s, list[0].ID) {
+		t.Errorf("窗口应从首项起: %q", s)
 	}
-	if !strings.Contains(s, list[29].ID) || !strings.Contains(s, "选择会话（1/40，") {
-		t.Errorf("窗口内容或位置指示不符: %q", s)
+	if strings.Contains(s, list[len(list)-1].ID) {
+		t.Errorf("一屏装不下 40 项，窗口外项不应渲染: %q", s)
+	}
+	if !strings.Contains(s, "选择会话（1/40，") {
+		t.Errorf("位置指示不符: %q", s)
 	}
 }
 
@@ -133,21 +139,30 @@ func TestPickerLinesTrackedAndBounded(t *testing.T) {
 	}
 }
 
+// 同样是契约版：窗口跟着光标走（光标项必在、窗口已滚离的另一端不在、不溢出屏幕），
+// 不规定窗口恰好几项——那是 visible() 的公式，改余量不该让测试变红。
 func TestPickerWindowFollowsCursor(t *testing.T) {
 	list := testSessions(40)
-	p := &sessionPicker{items: list, cursor: 35, sem: testSem(), prof: ttyRich(), size: readline.Size{Cols: 100, Rows: 32}}
+	size := readline.Size{Cols: 100, Rows: 32}
+	p := &sessionPicker{items: list, cursor: 35, sem: testSem(), prof: ttyRich(), size: size}
 	var buf bytes.Buffer
 	p.render(&buf)
 	s := buf.String()
-	if strings.Contains(s, list[5].ID) || !strings.Contains(s, list[6].ID) || !strings.Contains(s, list[35].ID) {
-		t.Errorf("窗口应跟随光标（6..35）: %q", s)
+	if !strings.Contains(s, list[35].ID) {
+		t.Errorf("窗口应包含光标项: %q", s)
+	}
+	if strings.Contains(s, list[0].ID) {
+		t.Errorf("光标在末尾时窗口应已滚离首项: %q", s)
+	}
+	if got := strings.Count(s, "\r\n"); got > size.Rows-1 {
+		t.Errorf("块占 %d 行，超出屏幕可用 %d 行: %q", got, size.Rows-1, s)
 	}
 	p.cursor = 0
 	buf.Reset()
 	p.render(&buf)
 	s = buf.String()
-	if strings.Contains(s, list[30].ID) || !strings.Contains(s, list[0].ID) {
-		t.Errorf("回到顶部时窗口应回到起始: %q", s)
+	if !strings.Contains(s, list[0].ID) || strings.Contains(s, list[len(list)-1].ID) {
+		t.Errorf("回到顶部时窗口应回到起始（首项在内、末尾项在外）: %q", s)
 	}
 }
 
@@ -155,8 +170,8 @@ func TestPickerAllItemsWhenSizeUnknown(t *testing.T) {
 	p := &sessionPicker{items: testSessions(40), sem: testSem()}
 	var buf bytes.Buffer
 	p.render(&buf)
-	if got := strings.Count(buf.String(), "\r\n"); got != 41 {
-		t.Errorf("尺寸不可知时应全量渲染 40 项，实际 %d 行", got)
+	if got := strings.Count(buf.String(), "\r\n"); got != len(p.items)+1 {
+		t.Errorf("尺寸不可知时应全量渲染 %d 项 + 标题，实际 %d 行", len(p.items), got)
 	}
 }
 

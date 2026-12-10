@@ -1,3 +1,15 @@
+## 2026-12-11 fix(main,test): plan 判据移到环境段之前；基座测试只守契约
+
+**起因**：`systemBase` 原先把 plan 行追加在环境段之后，且拼接方式是 `systemPromptFile + "\n\n" + env`——内置提示词本身以单个 `\n` 结尾，于是正文与下一段之间实际落了三个换行符。开启判据放在环境段之后，也让「怎么做事」的指令被平台信息隔开。
+
+**改动**：`systemBase` 改为先取 `systemPromptFile`，plan 可用时直接接上判据并补一个换行收尾，最后 `+ "\n" + envSection(rt)` 让环境段空一行另起（不做 TrimRight，排版只由拼接方式决定）；`planAvailable` 为假时同样只有两个换行。注释与 `docs/plan-mode.md` §系统提示 同步。
+
+**测试口径收敛**（用户指出「测换行符这类强限制没价值，测试要保证流程一致、不是验证文本一致」）：原 `TestEnvSectionNoCwdAndGolden` 把 `envSection` 的整串输出逐字抄成期望值，`TestSystemBaseAppendsEnvAfterPrompt`/`TestSystemBasePlanLine` 断言换行数与「恰好空一行」——这些都是把函数体的拼接表达式复述成断言（同一逻辑两处维护），改一次排版就要陪改测试。改为只断言契约：`TestEnvSectionKeys`（标题、`OS:`/`TIMEOUT:`/`OUTPUT:` 三条键、不含已废弃的 `CWD:`）、`TestSystemBase`（内置提示词在最前、环境段收尾、plan 判据在环境段之前且不可用时不出现、判据文案含「先规划方案/主动/plan 模式」防删改）。仓内口径写进 `docs/design.md`《测试》开头一段。
+
+全仓排查（battlelab/tanya/ivan 共 264 个测试文件）同类形态后，只再动了一处：`repl/picker_test.go` 的 `TestPickerWindowFitsRows`/`TestPickerWindowFollowsCursor` 把窗口项数写成 `31`/`6..35`（即 `visible()` 的 `Rows-1-pickerTailReserve` 与 `follow()` 的边界公式抄进测试），改为「块不溢出屏幕 + 光标项在窗 + 已滚离的另一端不在 + 位置指示对」；`TestPickerAllItemsWhenSizeUnknown` 的 `41` 改成 `len(items)+1`。其余精确计数（Ctrl+L 滚动一屏、toolview 块四段、status 字节基线、diag 多行压一条）逐个判定为行为契约，保持不动；渲染器 golden、工具参数 schema、`control_doc_test` 的文档↔代码比对属该有的锁定形态。
+
+**验证**：`go build/vet ./...`、`go test ./...`、`make cross`。变异检验三处：plan 行临时移回环境段之后 → `TestSystemBase` 报「plan 判据应在环境段之前」；取消 picker 窗口化（`visible()` 返回全部） → 溢出屏幕断言报红；`pickerTailReserve` 改 3 → 全绿（不再锁余量值），改 0 → 报「块占 32 行，超出屏幕可用 31 行」（真实回归：块占满整屏会触发滚屏、记账失效）。
+
 ## 2026-12-11 feat(main,texts): plan 开启判据进系统提示
 
 **起因**：plan 模式此前只有「进入后」的 history 注入（`docs/plan-mode.md` §4），用户说「先规划方案」的那一刻模式还没开，模型看不到那条注入，也就没人告诉它该主动进。开启与否的判断此前只写在 `agent_custom` 的 key 描述里，位置在工具段、权重偏低。

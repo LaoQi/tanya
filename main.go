@@ -468,13 +468,16 @@ func applyModel(cfg *config.Config, v string) {
 }
 
 // systemBase 组装注入 agent 的系统提示基座：内置提示词 + 环境段（平台与执行契约）；
-// planAvailable（plan 键已装配）时再追加一行开启判据——无交互输入的场景不加，免得模型去调不存在的键。
+// planAvailable（plan 键已装配）时在内置提示词之后、环境段之前插一行开启判据——
+// 无交互输入的场景不加，免得模型去调不存在的键。
 func systemBase(rt *tools.ShellRuntime, planAvailable bool) string {
-	base := systemPromptFile + "\n\n" + envSection(rt)
+	// 内置提示词以单个换行结尾：plan 判据直接接上（与正文同段）后补一个换行收尾，
+	// 环境段再由下面的 "\n" 空一行另起——两种情形都不出现连续三个换行。
+	base := systemPromptFile
 	if planAvailable {
-		base += "\n\n" + texts.MsgPlanSystemLine
+		base += texts.MsgPlanSystemLine + "\n"
 	}
-	return base
+	return base + "\n" + envSection(rt)
 }
 
 // envSection 是 agent 初始化头部的环境段，由 main 组装并随基座注入。
