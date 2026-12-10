@@ -1,3 +1,22 @@
+## 2026-12-10 chore(deps): battlelab v0.9.2 → v0.9.3（回合失败不再丢输入——半截内容与错误提示入 history 并落盘）
+
+上游 `a19a482` 发版为 **v0.9.3**（tag 与 `master` 已推 origin）。**起因**：网络中断时用户刚输入的那句话会
+从 history 与会话文件里整条消失——`kept` 判定只认已进 history 的产出，而流式内容直接上屏、不进 history，
+首轮请求失败时整条 user 消息被回滚且不落盘。
+
+- 无产出失败（连接期失败 / 重试耗尽 / 语义失败）：本轮 user 消息保留，追加 `[本轮因错误中止：…]` 后落盘
+  （此前整条回滚）。
+- 流式期失败（已上屏半截正文或思考）：部分 assistant 消息随错误一并入 history 并落盘，残缺 `tool_calls`
+  丢弃（否则下一次请求被上游拒绝）；写入只发生在错误出口一次，不在流式期间。
+- 错误出口 `save()` 失败并入返回错误（屏幕与诊断日志可见）；中断语义不变（有产出保留、无产出回滚）。
+- 测试：`mockStep` 增 `cutAfter`（`Content-Length` 声明大于实际写入，造真实 `unexpected EOF`），新增 7 条、改 2 条。
+
+**无代码适配**，只升 `go.mod`/`go.sum`（`GOWORK=off GOPRIVATE='github.com/LaoQi/*' go get github.com/LaoQi/battlelab@v0.9.3`——新 tag 尚未进 sumdb 缓存，按私有模块跳过校验，随后 `go mod tidy`）。
+**文档同步**：`AGENTS.md` 的重试条目补「失败结果一律进 history 并落盘」；`docs/design.md`《流中断》与
+《回合非正常结束》改为新口径，并保留 2026-10-23 的原始取舍记录。
+**验证**（`GOWORK=off` 走发布版）：`go build/vet ./...`、`go test ./...` 全绿；工作区模式（`go.work`）下
+`go test ./...` 同样全绿；端到端假 SSE（两块 content 后断连）与 502 均按预期把 user 与半截内容写入会话文件。
+
 ## 2026-12-09 chore(deps): battlelab v0.9.1 → v0.9.2（vbash 补 here-string / `time` / 反引号命令替换；工具描述按平台构建）
 
 上游 `733a02a` 发版为 **v0.9.2**（tag 与 `master` 已推 origin），跨五个提交：

@@ -1,5 +1,5 @@
-github.com/LaoQi/battlelab v0.9.2 h1:EFAlIxCwj13qKlHYDZSrzTQZPQDOAW3Ki606aKBtJ+s=
-github.com/LaoQi/battlelab v0.9.2/go.mod h1:sYbnQgTm42sc84hrpfCccSXACt4TnhOqSoh5kAWhutA=
+github.com/LaoQi/battlelab v0.9.3 h1:UJ+90mvaMXRH+ykJV3SQ9V84LoV6sjnkeragRC4HxyI=
+github.com/LaoQi/battlelab v0.9.3/go.mod h1:sYbnQgTm42sc84hrpfCccSXACt4TnhOqSoh5kAWhutA=
 golang.org/x/sys v0.50.0 h1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Njmx1UoMJs=
 golang.org/x/sys v0.50.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=
 gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405 h1:yhCVgyC4o1eVCa2tZl7eS0r+SDo693bJlVdllGtEeKM=
