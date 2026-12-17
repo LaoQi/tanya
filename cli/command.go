@@ -24,7 +24,7 @@ type AttachArgs struct {
 	PID   int
 	List  bool
 	Force bool
-	Prune bool
+	Clear bool
 }
 
 func ParseAttachArgs(arg string) (AttachArgs, error) {
@@ -37,8 +37,8 @@ func ParseAttachArgs(arg string) (AttachArgs, error) {
 			out.List = true
 		case name == "force" || name == "f":
 			out.Force = true
-		case name == "prune":
-			out.Prune = true
+		case name == "clear":
+			out.Clear = true
 		case name == "pid":
 			if !hasVal {
 				i++
@@ -59,12 +59,12 @@ func ParseAttachArgs(arg string) (AttachArgs, error) {
 		}
 	}
 	switch {
-	case out.Prune && out.List:
-		return AttachArgs{}, errors.New(texts.MsgAttachPruneConflict)
-	case out.Prune && out.PID > 0:
-		return AttachArgs{}, errors.New(texts.MsgAttachPruneConflict)
-	case out.Prune && out.Force:
-		return AttachArgs{}, errors.New(texts.MsgAttachPruneConflict)
+	case out.Clear && out.List:
+		return AttachArgs{}, errors.New(texts.MsgAttachClearConflict)
+	case out.Clear && out.PID > 0:
+		return AttachArgs{}, errors.New(texts.MsgAttachClearConflict)
+	case out.Clear && out.Force:
+		return AttachArgs{}, errors.New(texts.MsgAttachClearConflict)
 	}
 	return out, nil
 }

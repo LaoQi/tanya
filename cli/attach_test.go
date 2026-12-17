@@ -306,7 +306,7 @@ func TestRunAttachSelection(t *testing.T) {
 	})
 }
 
-func TestRunAttachPrune(t *testing.T) {
+func TestRunAttachClear(t *testing.T) {
 	cfg := config.Default()
 	cfg.DataDir = t.TempDir()
 	cfg.SessionMode = "local"
@@ -322,22 +322,22 @@ func TestRunAttachPrune(t *testing.T) {
 	}
 
 	p := &capturePrinter{}
-	_, listed, err := RunAttach(p, &cfg.Config, AttachArgs{Prune: true}, nil)
+	_, listed, err := RunAttach(p, &cfg.Config, AttachArgs{Clear: true}, nil)
 	if err != nil || !listed {
-		t.Fatalf("prune 应成功且不接管: %v %v", listed, err)
+		t.Fatalf("clear 应成功且不接管: %v %v", listed, err)
 	}
 	out := p.String()
 	if !strings.Contains(out, "42002") || !strings.Contains(out, "42003") || !strings.Contains(out, "42001") {
 		t.Fatalf("报告应含清理项与保留项: %q", out)
 	}
 	if strings.Contains(out, texts.MsgAttachHeader) {
-		t.Fatalf("prune 不应打印列表表头: %q", out)
+		t.Fatalf("clear 不应打印列表表头: %q", out)
 	}
 	if !strings.Contains(out, "运行实例") {
 		t.Fatalf("存活实例应标为运行实例: %q", out)
 	}
 	if n := atomic.LoadInt32(&h.n); n != 0 {
-		t.Fatalf("prune 不得触发接管: %d", n)
+		t.Fatalf("clear 不得触发接管: %d", n)
 	}
 	if _, err := os.Stat(EntryPath(dir, 42002)); !os.IsNotExist(err) {
 		t.Fatal("陈旧项应被删除")
@@ -350,7 +350,7 @@ func TestRunAttachPrune(t *testing.T) {
 	}
 }
 
-func TestAttachOpsListAndPruneShareText(t *testing.T) {
+func TestAttachOpsListAndClearShareText(t *testing.T) {
 	cfg := config.Default()
 	cfg.DataDir = t.TempDir()
 	cfg.SessionMode = "local"
@@ -372,19 +372,19 @@ func TestAttachOpsListAndPruneShareText(t *testing.T) {
 	if list != attachListText(dir, rows) {
 		t.Fatalf("工具侧列表文本应与 --list 同源:\n%q\n%q", list, attachListText(dir, rows))
 	}
-	prune, err := ops.Prune()
+	clear, err := ops.Clear()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(prune, "42102") || !strings.Contains(prune, "42101") {
-		t.Fatalf("清理报告内容异常: %q", prune)
+	if !strings.Contains(clear, "42102") || !strings.Contains(clear, "42101") {
+		t.Fatalf("清理报告内容异常: %q", clear)
 	}
 
 	noSave := NewAttachOps(func() (string, bool) { return "", false }, nil)
-	if _, err := noSave.List(); err == nil || !strings.Contains(err.Error(), texts.MsgAttachPruneNoSave) {
+	if _, err := noSave.List(); err == nil || !strings.Contains(err.Error(), texts.MsgAttachClearNoSave) {
 		t.Fatalf("-n 应报不落盘: %v", err)
 	}
-	if _, err := noSave.Prune(); err == nil || !strings.Contains(err.Error(), texts.MsgAttachPruneNoSave) {
+	if _, err := noSave.Clear(); err == nil || !strings.Contains(err.Error(), texts.MsgAttachClearNoSave) {
 		t.Fatalf("-n 应报不落盘: %v", err)
 	}
 }

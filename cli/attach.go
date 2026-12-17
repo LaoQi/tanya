@@ -20,13 +20,13 @@ func RunAttach(out Out, cfg *agent.Config, args AttachArgs, warn func(source, ms
 		return nil, false, err
 	}
 	dir := agent.RunDirFor(cfg, cwd)
-	if args.Prune {
-		rep, err := Prune(dir)
+	if args.Clear {
+		rep, err := Clear(dir)
 		if err != nil {
 			return nil, false, err
 		}
-		logPrune(warn, rep)
-		printAttachPrune(out, rep)
+		logClear(warn, rep)
+		printAttachClear(out, rep)
 		return nil, true, nil
 	}
 	rows, err := Snapshot(dir)
@@ -165,7 +165,7 @@ func NewAttachOps(runDir func() (string, bool), warn func(source, msg string)) A
 func (o AttachOps) dir() (string, error) {
 	dir, ok := o.runDir()
 	if !ok || dir == "" {
-		return "", errors.New(texts.MsgAttachPruneNoSave)
+		return "", errors.New(texts.MsgAttachClearNoSave)
 	}
 	return dir, nil
 }
@@ -182,17 +182,17 @@ func (o AttachOps) List() (string, error) {
 	return attachListText(dir, rows), nil
 }
 
-func (o AttachOps) Prune() (string, error) {
+func (o AttachOps) Clear() (string, error) {
 	dir, err := o.dir()
 	if err != nil {
 		return "", err
 	}
-	rep, err := Prune(dir)
+	rep, err := Clear(dir)
 	if err != nil {
 		return "", err
 	}
-	logPrune(o.warn, rep)
-	return attachPruneText(rep), nil
+	logClear(o.warn, rep)
+	return attachClearText(rep), nil
 }
 
 func printAttachList(out Out, dir string, rows []Row) {
@@ -240,37 +240,37 @@ func attachTitle(e Entry) string {
 	return e.Title + " · " + e.Session
 }
 
-// logPrune 把清理结果记进诊断日志：屏幕报告只在本进程可见，
+// logClear 把清理结果记进诊断日志：屏幕报告只在本进程可见，
 // 事后要回答「谁在什么时候清了实例」靠这条记录。
-func logPrune(warn func(source, msg string), rep PruneReport) {
+func logClear(warn func(source, msg string), rep ClearReport) {
 	if warn == nil || len(rep.Removed) == 0 {
 		return
 	}
 	warn("attach", fmt.Sprintf("清理陈旧实例 %d 条: %s", len(rep.Removed), rep.Dir))
 }
 
-func printAttachPrune(out Out, rep PruneReport) {
-	out.Print(attachPruneText(rep))
+func printAttachClear(out Out, rep ClearReport) {
+	out.Print(attachClearText(rep))
 }
 
-// attachPruneText 渲染清理报告（CLI --prune 与 agent_custom prune attach 共用）。
-func attachPruneText(rep PruneReport) string {
+// attachClearText 渲染清理报告（CLI --clear 与 agent_custom clear attach 共用）。
+func attachClearText(rep ClearReport) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, texts.MsgAttachPruneHead, rep.Dir)
+	fmt.Fprintf(&b, texts.MsgAttachClearHead, rep.Dir)
 	if len(rep.Removed) == 0 && len(rep.Kept) == 0 {
-		b.WriteString(texts.MsgAttachPruneNone)
+		b.WriteString(texts.MsgAttachClearNone)
 		return b.String()
 	}
 	if len(rep.Removed) == 0 {
-		b.WriteString(texts.MsgAttachPruneNone)
+		b.WriteString(texts.MsgAttachClearNone)
 	}
 	for _, it := range rep.Removed {
-		fmt.Fprintf(&b, texts.MsgAttachPruneRowFmt, it.PID, padCol(attachKindLabel(it.Kind), 12), attachItemDesc(it))
+		fmt.Fprintf(&b, texts.MsgAttachClearRowFmt, it.PID, padCol(attachKindLabel(it.Kind), 12), attachItemDesc(it))
 	}
 	for _, it := range rep.Kept {
-		fmt.Fprintf(&b, texts.MsgAttachPruneKeptFmt, it.PID, padCol(attachKeptLabel(it.Kind), 12), attachItemDesc(it))
+		fmt.Fprintf(&b, texts.MsgAttachClearKeptFmt, it.PID, padCol(attachKeptLabel(it.Kind), 12), attachItemDesc(it))
 	}
-	fmt.Fprintf(&b, texts.MsgAttachPruneTailFmt, len(rep.Removed), len(rep.Kept))
+	fmt.Fprintf(&b, texts.MsgAttachClearTailFmt, len(rep.Removed), len(rep.Kept))
 	return b.String()
 }
 
@@ -300,7 +300,7 @@ func attachKeptLabel(kind string) string {
 	return kind
 }
 
-func attachItemDesc(it PrunedItem) string {
+func attachItemDesc(it CleardItem) string {
 	parts := make([]string, 0, 2)
 	if s := attachTitle(Entry{Title: it.Title, Session: it.Session}); s != "" {
 		parts = append(parts, s)

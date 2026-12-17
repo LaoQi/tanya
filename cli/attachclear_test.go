@@ -40,12 +40,12 @@ func exists(path string) bool {
 	return err == nil
 }
 
-func TestPruneRemovesStaleEntry(t *testing.T) {
+func TestClearRemovesStaleEntry(t *testing.T) {
 	dir := t.TempDir()
 	staleEntryFiles(t, dir, 4242)
-	rep, err := Prune(dir)
+	rep, err := Clear(dir)
 	if err != nil {
-		t.Fatalf("Prune: %v", err)
+		t.Fatalf("Clear: %v", err)
 	}
 	if len(rep.Removed) != 1 || rep.Removed[0].PID != 4242 || rep.Removed[0].Kind != KindEntry {
 		t.Fatalf("应删一条陈旧注册项: %+v", rep.Removed)
@@ -58,15 +58,15 @@ func TestPruneRemovesStaleEntry(t *testing.T) {
 	}
 }
 
-func TestPruneKeepsAlive(t *testing.T) {
+func TestClearKeepsAlive(t *testing.T) {
 	dir := t.TempDir()
 	sock := liveSock(t, dir, 4301)
 	writeEntry(t, dir, Entry{
 		PID: 4301, Sock: sock, State: StateBusy, TurnStarted: time.Now(), Started: time.Now(),
 	})
-	rep, err := Prune(dir)
+	rep, err := Clear(dir)
 	if err != nil {
-		t.Fatalf("Prune: %v", err)
+		t.Fatalf("Clear: %v", err)
 	}
 	if len(rep.Removed) != 0 {
 		t.Fatalf("存活实例（busy）不得删除: %+v", rep.Removed)
@@ -80,16 +80,16 @@ func TestPruneKeepsAlive(t *testing.T) {
 }
 
 // 注册项 Sock 字段为空时，回落探测 dir 下的确定路径。
-func TestPruneEmptySockFieldFallsBack(t *testing.T) {
+func TestClearEmptySockFieldFallsBack(t *testing.T) {
 	dir := t.TempDir()
 	sock := liveSock(t, dir, 4302)
 	writeEntry(t, dir, Entry{PID: 4302, State: StateIdle, Started: time.Now()})
 	if sock != SockPath(dir, 4302) {
 		t.Fatalf("sock 路径异常: %s", sock)
 	}
-	rep, err := Prune(dir)
+	rep, err := Clear(dir)
 	if err != nil {
-		t.Fatalf("Prune: %v", err)
+		t.Fatalf("Clear: %v", err)
 	}
 	if len(rep.Removed) != 0 || len(rep.Kept) != 1 {
 		t.Fatalf("空 Sock 字段不应据空值判死: removed=%+v kept=%+v", rep.Removed, rep.Kept)
@@ -99,23 +99,23 @@ func TestPruneEmptySockFieldFallsBack(t *testing.T) {
 	if err := os.WriteFile(EntryPath(staleDir, 4303), []byte("{}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	rep, err = Prune(staleDir)
+	rep, err = Clear(staleDir)
 	if err != nil {
-		t.Fatalf("Prune: %v", err)
+		t.Fatalf("Clear: %v", err)
 	}
 	if len(rep.Removed) != 1 || rep.Removed[0].Kind != KindCorrupt || rep.Removed[0].PID != 4303 {
 		t.Fatalf("空字段 + 无响应应清掉: %+v", rep.Removed)
 	}
 }
 
-func TestPruneOrphanSock(t *testing.T) {
+func TestClearOrphanSock(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(SockPath(dir, 4401), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	rep, err := Prune(dir)
+	rep, err := Clear(dir)
 	if err != nil {
-		t.Fatalf("Prune: %v", err)
+		t.Fatalf("Clear: %v", err)
 	}
 	if len(rep.Removed) != 1 || rep.Removed[0].Kind != KindSock {
 		t.Fatalf("孤儿 socket 应清掉: %+v", rep.Removed)
@@ -126,23 +126,23 @@ func TestPruneOrphanSock(t *testing.T) {
 
 	aliveDir := t.TempDir()
 	liveSock(t, aliveDir, 4402)
-	rep, err = Prune(aliveDir)
+	rep, err = Clear(aliveDir)
 	if err != nil {
-		t.Fatalf("Prune: %v", err)
+		t.Fatalf("Clear: %v", err)
 	}
 	if len(rep.Removed) != 0 || len(rep.Kept) != 1 {
 		t.Fatalf("有响应的孤儿 socket 应保留: removed=%+v kept=%+v", rep.Removed, rep.Kept)
 	}
 }
 
-func TestPruneCorruptEntry(t *testing.T) {
+func TestClearCorruptEntry(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(EntryPath(dir, 4501), []byte("not json\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	rep, err := Prune(dir)
+	rep, err := Clear(dir)
 	if err != nil {
-		t.Fatalf("Prune: %v", err)
+		t.Fatalf("Clear: %v", err)
 	}
 	if len(rep.Removed) != 1 || rep.Removed[0].Kind != KindCorrupt {
 		t.Fatalf("不可解析的注册项应清掉: %+v", rep.Removed)
@@ -156,24 +156,24 @@ func TestPruneCorruptEntry(t *testing.T) {
 	if err := os.WriteFile(EntryPath(aliveDir, 4502), []byte("not json\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	rep, err = Prune(aliveDir)
+	rep, err = Clear(aliveDir)
 	if err != nil {
-		t.Fatalf("Prune: %v", err)
+		t.Fatalf("Clear: %v", err)
 	}
 	if len(rep.Removed) != 0 || len(rep.Kept) != 1 {
 		t.Fatalf("坏 json 但 socket 有响应应保留并报告: removed=%+v kept=%+v", rep.Removed, rep.Kept)
 	}
 }
 
-func TestPruneTmpResidue(t *testing.T) {
+func TestClearTmpResidue(t *testing.T) {
 	dir := t.TempDir()
 	tmp := EntryPath(dir, 4601) + ".tmp"
 	if err := os.WriteFile(tmp, []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	rep, err := Prune(dir)
+	rep, err := Clear(dir)
 	if err != nil {
-		t.Fatalf("Prune: %v", err)
+		t.Fatalf("Clear: %v", err)
 	}
 	if len(rep.Removed) != 1 || rep.Removed[0].Kind != KindTmp || rep.Removed[0].PID != 4601 {
 		t.Fatalf(".json.tmp 残渣应清掉: %+v", rep.Removed)
@@ -183,8 +183,8 @@ func TestPruneTmpResidue(t *testing.T) {
 	}
 }
 
-func TestPruneNoDirAndIdempotent(t *testing.T) {
-	rep, err := Prune(filepath.Join(t.TempDir(), "missing"))
+func TestClearNoDirAndIdempotent(t *testing.T) {
+	rep, err := Clear(filepath.Join(t.TempDir(), "missing"))
 	if err != nil {
 		t.Fatalf("目录不存在应返回空报告: %v", err)
 	}
@@ -194,12 +194,12 @@ func TestPruneNoDirAndIdempotent(t *testing.T) {
 
 	dir := t.TempDir()
 	staleEntryFiles(t, dir, 4801)
-	if _, err := Prune(dir); err != nil {
+	if _, err := Clear(dir); err != nil {
 		t.Fatal(err)
 	}
-	rep, err = Prune(dir)
+	rep, err = Clear(dir)
 	if err != nil {
-		t.Fatalf("第二次 Prune: %v", err)
+		t.Fatalf("第二次 Clear: %v", err)
 	}
 	if len(rep.Removed) != 0 || len(rep.Kept) != 0 {
 		t.Fatalf("幂等：第二次应无项: %+v", rep)

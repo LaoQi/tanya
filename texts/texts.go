@@ -303,11 +303,11 @@ const (
 	FlagResumeManyFmt       = "-r/--resume 命中的会话 %s 被 %d 个实例同时持有，请用 tanya attach --pid 指定"
 	FlagResumeGoneFmt       = "实例已退出，直接载入会话 %s"
 
-	MsgAttachUsage         = "用法: tanya attach [N] [--pid N] [--force] [--list] [--prune]\n"
+	MsgAttachUsage         = "用法: tanya attach [N] [--pid N] [--force] [--list] [--clear]\n"
 	MsgAttachBadPID        = "无效 pid %q"
-	MsgAttachBadArg        = "未知参数 %q（用法: tanya attach [N] [--pid N] [--force] [--list] [--prune]）"
+	MsgAttachBadArg        = "未知参数 %q（用法: tanya attach [N] [--pid N] [--force] [--list] [--clear]）"
 	MsgAttachDupPID        = "重复指定 pid %q（只能给一个）"
-	MsgAttachPruneConflict = "--prune 与其他选项互斥（用法: tanya attach --prune）"
+	MsgAttachClearConflict = "--clear 与其他选项互斥（用法: tanya attach --clear）"
 )
 
 const (
@@ -323,11 +323,11 @@ const (
 	MsgAttachNoSessionFmt = "目标没有可接管的会话"
 	MsgAttachNoSave       = "接管需要落盘：不能与 -n/--no-save 同用"
 	MsgAttachHeader       = "   PID  TTY      状态          标题 / 会话\n"
-	MsgAttachPruneHead    = "当前工作区的陈旧注册（%s）:\n"
-	MsgAttachPruneNone    = "（无陈旧记录）\n"
-	MsgAttachPruneRowFmt  = "  清理 %5d  %s  %s\n"
-	MsgAttachPruneKeptFmt = "  保留 %5d  %s  %s\n"
-	MsgAttachPruneTailFmt = "清理 %d 项；保留 %d 项（探测有响应的一律不动）\n"
-	MsgAttachPruneNoSave  = "本进程不落盘（-n），不参与 attach 发现域"
+	MsgAttachClearHead    = "当前工作区的陈旧注册（%s）:\n"
+	MsgAttachClearNone    = "（无陈旧记录）\n"
+	MsgAttachClearRowFmt  = "  清理 %5d  %s  %s\n"
+	MsgAttachClearKeptFmt = "  保留 %5d  %s  %s\n"
+	MsgAttachClearTailFmt = "清理 %d 项；保留 %d 项（探测有响应的一律不动）\n"
+	MsgAttachClearNoSave  = "本进程不落盘（-n），不参与 attach 发现域"
 	MsgAttachRowFmt       = "  %5d  %-7s  %-12s  %s\n"
 )

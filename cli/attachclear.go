@@ -22,8 +22,8 @@ type Row struct {
 	Alive bool
 }
 
-// PrunedItem 是清理报告里的一项。
-type PrunedItem struct {
+// CleardItem 是清理报告里的一项。
+type CleardItem struct {
 	PID     int
 	Kind    string
 	Title   string
@@ -32,11 +32,11 @@ type PrunedItem struct {
 	Sock    string
 }
 
-// PruneReport 是一次清理的结果：Removed 已删除，Kept 探测有响应故保留。
-type PruneReport struct {
+// ClearReport 是一次清理的结果：Removed 已删除，Kept 探测有响应故保留。
+type ClearReport struct {
 	Dir     string
-	Removed []PrunedItem
-	Kept    []PrunedItem
+	Removed []CleardItem
+	Kept    []CleardItem
 }
 
 // Snapshot 读出 run 目录里全部注册项并逐个探测存活（不改动任何文件）。
@@ -52,13 +52,13 @@ func Snapshot(dir string) ([]Row, error) {
 	return rows, nil
 }
 
-// Prune 删除 run 目录里可证明已死的残渣：陈旧注册项（含配对的 socket）、
+// Clear 删除 run 目录里可证明已死的残渣：陈旧注册项（含配对的 socket）、
 // 孤儿 socket、不可解析或 pid 与文件名不符的注册项、WriteEntry 中途留下的 .json.tmp。
 // 探测有响应的一律保留（含 busy、冻结、归档只读）。
-func Prune(dir string) (PruneReport, error) { return prune(dir, nil) }
+func Clear(dir string) (ClearReport, error) { return clear(dir, nil) }
 
-func prune(dir string, afterProbe func()) (PruneReport, error) {
-	rep := PruneReport{Dir: dir}
+func clear(dir string, afterProbe func()) (ClearReport, error) {
+	rep := ClearReport{Dir: dir}
 	ents, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -79,7 +79,7 @@ func prune(dir string, afterProbe func()) (PruneReport, error) {
 			if err := os.Remove(filepath.Join(dir, name)); err != nil {
 				continue
 			}
-			rep.Removed = append(rep.Removed, PrunedItem{PID: pid, Kind: KindTmp})
+			rep.Removed = append(rep.Removed, CleardItem{PID: pid, Kind: KindTmp})
 		case strings.HasSuffix(name, ".json"):
 			if pid := pidOf(name); pid > 0 {
 				entries[pid] = true
@@ -94,7 +94,7 @@ func prune(dir string, afterProbe func()) (PruneReport, error) {
 		path := EntryPath(dir, pid)
 		e, err := ReadEntry(path)
 		if err != nil || e.PID != pid {
-			item := PrunedItem{PID: pid, Kind: KindCorrupt, Sock: SockPath(dir, pid)}
+			item := CleardItem{PID: pid, Kind: KindCorrupt, Sock: SockPath(dir, pid)}
 			if aliveSock(dir, pid, "") {
 				rep.Kept = append(rep.Kept, item)
 				continue
@@ -104,7 +104,7 @@ func prune(dir string, afterProbe func()) (PruneReport, error) {
 			}
 			continue
 		}
-		item := PrunedItem{PID: pid, Kind: KindEntry, Title: e.Title, Session: e.Session, State: e.State, Sock: e.Sock}
+		item := CleardItem{PID: pid, Kind: KindEntry, Title: e.Title, Session: e.Session, State: e.State, Sock: e.Sock}
 		if afterProbe != nil {
 			afterProbe()
 		}
@@ -124,7 +124,7 @@ func prune(dir string, afterProbe func()) (PruneReport, error) {
 		if entries[pid] {
 			continue
 		}
-		item := PrunedItem{PID: pid, Kind: KindSock, Sock: SockPath(dir, pid)}
+		item := CleardItem{PID: pid, Kind: KindSock, Sock: SockPath(dir, pid)}
 		if aliveSock(dir, pid, "") {
 			rep.Kept = append(rep.Kept, item)
 			continue
@@ -138,7 +138,7 @@ func prune(dir string, afterProbe func()) (PruneReport, error) {
 	return rep, nil
 }
 
-func sortItems(items []PrunedItem) {
+func sortItems(items []CleardItem) {
 	sort.Slice(items, func(i, j int) bool {
 		if items[i].PID != items[j].PID {
 			return items[i].PID < items[j].PID

@@ -40,7 +40,7 @@ run 目录里每个实例两个文件（`cli` 包）：`<pid>.json`（原子重�
 
 - `state` 三值：`idle` / `busy` / `readonly`（归档只读会话注册并显示，但不可接管）。
 - `title` = 会话首条 user 消息摘要（30 字，`agent.Summarize`），跳过 tanya 自己写的单行方括号事实行；无内容时回落 `tanya · <工作区名>`。
-- 陈旧项**默认只跳过不删除**：判活靠 `cli.Alive`（connect 探测，`ECONNREFUSED` 即陈旧），不做 kill、不做 pid 复用比对；显式清理走 `tanya attach --prune`（见 §11）。
+- 陈旧项**默认只跳过不删除**：判活靠 `cli.Alive`（connect 探测，`ECONNREFUSED` 即陈旧），不做 kill、不做 pid 复用比对；显式清理走 `tanya attach --clear`（见 §11）。
 - 选择：显式 pid（裸写 `N` 或 `--pid N`，重复指定报错）> 唯一实例；0 个报错，多个报错并列出候选（绝不自动选）。
 
 ## 4. 协议（`cli` 包实现、契约在 `types`，JSON 流一条连接）
@@ -160,15 +160,17 @@ runTurn 主循环在 t.Handle 之后、close(ack) 之前调 trySeamTakeover(roun
   B 打印「已接管会话 …」「接管于回合中途，继续执行未完成的回合…」，续跑出正文与回合分隔线后进提示符。
 - `gofmt -l` 干净；`go build/vet/test ./...`、`go test -race ./repl/ ./cli/ ./readline/ ./tests/`、`make cross` 全绿。
 
-## 11. 陈旧残渣清理（`--prune`，2026-10-21）
+## 11. 陈旧残渣清理（`--clear`，2026-10-21）
+
+> 注：本节写于 2026-10-21，当时 CLI 标志与 agent_custom 的 action 名为 `prune`；2026-12-17 随 battlelab v0.9.5 统一改名 `clear`（含 `cli.Clear`/`AttachOps.Clear` 与 `cli/attachclear.go`），下文按现名书写。
 
 进程被 SIGKILL / 崩溃 / 机器重启时，`Server.Close()` 没机会跑，run 目录会留下 `<pid>.json` + `<pid>.sock`。此前一律「只跳过不删」，现在给一个**显式**入口。
 
-**入口两处、同一内核**：`tanya attach --prune`（人用）与 `agent_custom` 的 `{"action":"prune","key":"attach"}`（模型用，见 battlelab 的 `docs/agent-control-tool.md` §19）；列表同理：`--list` 与 `{"action":"get","key":"attach"}`。渲染文本由 `main.attachListText`/`main.attachPruneText` 单点产出，两个入口逐字节同源。
+**入口两处、同一内核**：`tanya attach --clear`（人用）与 `agent_custom` 的 `{"action":"clear","key":"attach"}`（模型用，见 battlelab 的 `docs/agent-control-tool.md` §19）；列表同理：`--list` 与 `{"action":"get","key":"attach"}`。渲染文本由 `main.attachListText`/`main.attachClearText` 单点产出，两个入口逐字节同源。
 
-**`--prune` 与 `--list`/`--pid`/`--force` 互斥**（同时给即报错）；`-n` 沿用既有拒绝（不落盘本就不注册）。不新增 REPL 斜杠命令：REPL 内的进程自身必然是活的，无清理对象。
+**`--clear` 与 `--list`/`--pid`/`--force` 互斥**（同时给即报错）；`-n` 沿用既有拒绝（不落盘本就不注册）。不新增 REPL 斜杠命令：REPL 内的进程自身必然是活的，无清理对象。
 
-**判定规则**（`cli.Prune`，保守优先、宁留不误删）：
+**判定规则**（`cli.Clear`，保守优先、宁留不误删）：
 
 | 情形 | 处置 |
 |---|---|

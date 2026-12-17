@@ -607,7 +607,7 @@ env 覆盖：`TANYA_BASE_URL` / `TANYA_API_KEY` / `TANYA_MODEL` / `TANYA_TEMPERA
 - **只落 warning + 错误，不落 info/正文**：日志不是遥测，不做行为分析，只回答「屏幕上那条提示/那次崩溃是什么时候、哪个进程给的」
 - **纯追加、不轮转、不管理大小**（用户口径）：轮转要在崩溃前抢锁、要处理并发写与磁盘满，收益不抵复杂度；清理由使用者按需做（`log_file` 指向哪、多大，一眼可见）
 - **写失败静默并自禁用**：一次 `write` 失败（盘满/权限变化）就不再逐条重试，日志永远不影响主流程、不二次打扰用户
-- **行式带定位列**：`RFC3339 级别 来源 pid=<pid> ws=<工作区绝对路径> session=<会话 id> 内容`——同一份日志被所有工作区、所有会话共用，缺了这三列只能靠时间瞎猜（实测：同一进程 `/new` 前后的两条同源 `ERROR`，pid 与 ws 全同，唯一的区分就是 session）。`pid` 与 `crash.log` 启动 header 同值，把「10 分钟前那条 WARN」与「随后的崩栈」对成同一进程；`ws` 取 `chdir` 后的**绝对路径**（不缩写、不取短形态，便于原样 grep 与复制）；`session` 现取 `agent.SessionID()`（`/new`、`/load`、`/fork`、交接、接管都只是换 agent 内部的 session 文件，故无需埋点），未建 agent（`attach --prune`、终端探测）或 `-n` 不落盘时记 `-`。三列都是 token，值里的空白转下划线、空值记 `-`。定位信息由 `main` 的 `logContext`（互斥保护的 ws + agent 指针）经 `diag.Logger.SetContext` 注入，每行写盘前现取
+- **行式带定位列**：`RFC3339 级别 来源 pid=<pid> ws=<工作区绝对路径> session=<会话 id> 内容`——同一份日志被所有工作区、所有会话共用，缺了这三列只能靠时间瞎猜（实测：同一进程 `/new` 前后的两条同源 `ERROR`，pid 与 ws 全同，唯一的区分就是 session）。`pid` 与 `crash.log` 启动 header 同值，把「10 分钟前那条 WARN」与「随后的崩栈」对成同一进程；`ws` 取 `chdir` 后的**绝对路径**（不缩写、不取短形态，便于原样 grep 与复制）；`session` 现取 `agent.SessionID()`（`/new`、`/load`、`/fork`、交接、接管都只是换 agent 内部的 session 文件，故无需埋点），未建 agent（`attach --clear`、终端探测）或 `-n` 不落盘时记 `-`。三列都是 token，值里的空白转下划线、空值记 `-`。定位信息由 `main` 的 `logContext`（互斥保护的 ws + agent 指针）经 `diag.Logger.SetContext` 注入，每行写盘前现取
 - **内容列**：多行消息（上游错误体、REPL 多行提示）由 `OneLine` 转义成字面 `\n`，保证一行一条；首尾换行属排版，落盘前削掉
 - **`nil *Logger` 安全**：关闭态与打开失败都退化成 `nil`，调用点不判空
 

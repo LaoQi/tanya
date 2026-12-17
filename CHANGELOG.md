@@ -1,3 +1,17 @@
+## 2026-12-17 refactor(cli,texts): 陈旧残渣清理关键字统一改为 `--clear`，内部命名同步
+
+**起因**：与 battlelab v0.9.5 的 `agent_custom` action 改名对齐（用户拍板：CLI 标志一并改、内部函数名跟着改，避免对外关键字与内部命名不一致）。
+
+**改动**：
+
+- **CLI 标志**：`tanya attach --prune` → `--clear`（`cli/command.go` 的 `AttachArgs.Clear`、参数解析 `clear`、三处互斥判断与 `texts.MsgAttachClearConflict`/`MsgAttachUsage`/`MsgAttachBadArg` 用法文案）；旧 `--prune` 不再识别，按未知参数报新用法。
+- **内部命名**（`cli/`）：`cli/attachprune.go` → `cli/attachclear.go`；`Prune(dir)` → `Clear(dir)`、内部 `prune()` → `clear()`、`PrunedItem` → `ClearedItem`、`PruneReport` → `ClearReport`；`cli/attach.go` 的 `AttachOps.Prune()` → `Clear()`、`logPrune` → `logClear`、`printAttachPrune` → `printAttachClear`、`attachPruneText` → `attachClearText`；`texts` 的 `MsgAttachPrune*` → `MsgAttachClear*`、`usage.go` 帮助页同步。
+- **测试**：`attachprune_test.go` → `attachclear_test.go`、`attachprune_internal_test.go` → `attachclear_internal_test.go`，`attach_args_test.go`/`attach_test.go` 全量改 `--clear`/`Clear`。
+- **文档**：`docs/attach.md` §11 标题改 `--clear` 并加历史注（2026-10-21 原名 `prune`）、`AGENTS.md`（两处）、`README.md`、`docs/design.md` 同步。
+- **依赖**：battlelab v0.9.4 → v0.9.5（`go.mod`/`go.sum`）。
+
+**验证**：`go build/vet ./...`、`go test ./...`、`make build`、`make cross`；`GOWORK=off` 走发布版 `go build/vet ./...`、`go test ./...` 全绿；临时工作区实测：伪造一条陈旧注册后 `./tanya attach --clear` 清理 1 项并删除文件、`./tanya attach --prune` 报未知参数并列出新用法。
+
 ## 2026-12-11 fix(main,test): plan 判据移到环境段之前；基座测试只守契约
 
 **起因**：`systemBase` 原先把 plan 行追加在环境段之后，且拼接方式是 `systemPromptFile + "\n\n" + env`——内置提示词本身以单个 `\n` 结尾，于是正文与下一段之间实际落了三个换行符。开启判据放在环境段之后，也让「怎么做事」的指令被平台信息隔开。

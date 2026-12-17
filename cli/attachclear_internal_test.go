@@ -7,7 +7,7 @@ import (
 )
 
 // 探测与删除之间注册项被重写（pid 复用 + 新实例接管同一路径）：重读不一致即跳过。
-func TestPruneSkipsEntryRewrittenBetweenProbeAndRemove(t *testing.T) {
+func TestClearSkipsEntryRewrittenBetweenProbeAndRemove(t *testing.T) {
 	dir := t.TempDir()
 	pid := 4701
 	if err := WriteEntry(dir, Entry{
@@ -18,7 +18,7 @@ func TestPruneSkipsEntryRewrittenBetweenProbeAndRemove(t *testing.T) {
 	if err := os.WriteFile(SockPath(dir, pid), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	rep, err := prune(dir, func() {
+	rep, err := clear(dir, func() {
 		if err := WriteEntry(dir, Entry{
 			PID: pid, Sock: SockPath(dir, pid), State: StateIdle,
 			Started: time.Now(), Updated: time.Now().Add(time.Second),
@@ -27,7 +27,7 @@ func TestPruneSkipsEntryRewrittenBetweenProbeAndRemove(t *testing.T) {
 		}
 	})
 	if err != nil {
-		t.Fatalf("prune: %v", err)
+		t.Fatalf("clear: %v", err)
 	}
 	if len(rep.Removed) != 0 {
 		t.Fatalf("探测后被重写的注册项不得删除: %+v", rep.Removed)
@@ -40,7 +40,7 @@ func TestPruneSkipsEntryRewrittenBetweenProbeAndRemove(t *testing.T) {
 	}
 }
 
-func TestPruneCleansTmpSockDir(t *testing.T) {
+func TestClearCleansTmpSockDir(t *testing.T) {
 	dir := t.TempDir()
 	pid := 4702
 	alt := tmpSockDir(pid)
@@ -55,9 +55,9 @@ func TestPruneCleansTmpSockDir(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	rep, err := Prune(dir)
+	rep, err := Clear(dir)
 	if err != nil {
-		t.Fatalf("Prune: %v", err)
+		t.Fatalf("Clear: %v", err)
 	}
 	if len(rep.Removed) != 1 {
 		t.Fatalf("应清掉一条: %+v", rep.Removed)

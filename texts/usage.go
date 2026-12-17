@@ -8,7 +8,7 @@ const UsageHead = `用法: tanya [模式] [选项]
   tanya init           初始化工作区
   tanya config         输出默认配置
   tanya attach         接管运行中的实例
-                       参数: [N|--pid N] [--list] [--force] [--prune]
+                       参数: [N|--pid N] [--list] [--force] [--clear]
   tanya help [子命令]  命令行完整说明
                        子命令: ask init config attach help
 
@@ -56,13 +56,13 @@ const helpPageConfig = `tanya config
 不读现有配置、不写文件。
 `
 
-const helpPageAttach = `tanya attach [N|--pid N] [--list] [--force] [--prune]
+const helpPageAttach = `tanya attach [N|--pid N] [--list] [--force] [--clear]
 
 接管本工作区运行中的实例：对方平滑退出，本进程续写同一会话文件。
   N / --pid N  指定实例；不给则列出后选
   --list       只列出，不接管
   --force      立即中断目标回合后接管
-  --prune      清理探测无响应的陈旧注册
+  --clear      清理探测无响应的陈旧注册
 接管需要落盘：不能与 -n/--no-save 同用。
 `
 
