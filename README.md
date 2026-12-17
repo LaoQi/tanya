@@ -126,7 +126,7 @@ tanya help [子命令]   # 命令行完整说明；带 ask/init/config/attach/he
 几点说明：
 
 - `api_protocol`：端点路径为 `/responses` 时用默认值；只提供 `/chat/completions` 的端点（Ollama、vLLM 等）遇 404 时改为 `chat`。
-- `shell`：`vbash` 只是 `shell` 的一个取值，没有独立开关。走内置解释器时命令按 bash 写法书写，不支持的构造（`case`、`[[ ]]`、反引号、数组等）直接报错、不回落系统 shell（完整边界见 battlelab 仓库的 `docs/vbash-capability.md`）；`interactive: true` 的命令不受影响，仍借终端直跑。
+- `shell`：`vbash` 只是 `shell` 的一个取值，没有独立开关。走内置解释器时命令按 bash 写法书写，不支持的构造（`case`、`[[ ]]`、`(( ))`、数组等）直接报错、不回落系统 shell（完整边界见 battlelab 仓库的 `docs/vbash-capability.md`）；`interactive: true` 的命令不受影响，仍借终端直跑。
 - `max_retries`：网络错误、`408`/`425`/`429`/`5xx` 与「尚未输出任何内容时的流中断」会重试；一旦已有内容上屏就不再重试。
 - `log_file`：纯追加、不轮转、不限制大小，需要清理时自行删除或截断。
 
@@ -215,7 +215,7 @@ tanya attach --clear     # 清理崩溃/SIGKILL 留下的陈旧注册
 
 ## 终端与信号
 
-- 默认（`shell: vbash`）tanya 始终是终端前台，命令在自建虚拟 pty 里执行；`interactive: true` 时把它双向桥到真实终端，命令写 `/dev/tty` 的提示实时上屏、按键直达，密码不上屏。
+- 默认（`shell: vbash`）tanya 始终是终端前台，前台命令在自建虚拟 pty 里执行；`interactive: true` 时把它双向桥到真实终端，命令写 `/dev/tty` 的提示实时上屏、按键直达，密码不上屏。`&` 起的后台命令不经虚拟 pty，从 tanya 直接启动并走独立进程组，默认 stdin 为空，可跨轮存活（进程退出时由围栏收割）。
 - 配系统 shell（`bash`/`zsh` 等）时普通命令的 stdin 是空设备（`/dev/null`），需要应答仍须 `interactive: true`；借不出终端时报错而不降级执行。
 - 普通命令执行期间 `^C` 中断整个回合并杀子进程组；`interactive` 借出期 `^C` 交给子进程。`^Z` 一律无响应，`Ctrl+\` 保持 Go 默认行为（全栈转储）。
 - 显示能力取决于 stdout 是否终端、输入能力取决于 stdin 是否终端，互不连带；stdout 非终端时自动降级（去颜色、去动画、旁路 markdown）。

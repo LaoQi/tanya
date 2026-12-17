@@ -1,3 +1,30 @@
+## 2026-12-18 chore(deps): battlelab v0.9.5 → v0.9.6（vbash 执行作用域、fd 与后台生命周期统一）
+
+上游 `6115eba` 发版为 **v0.9.6**（tag 与 `master` 已推 origin）。要点：
+
+- **执行作用域**：管道、子 shell、命令替换与后台分支各用自己的 Env 与 fd 表，`exit` 只结束当前作用域；
+  `pipefail` 改取**最右非零段**（此前取首个非零段）；`errexit` 按条件上下文判定，命令替换默认关闭它。
+- **fd 所有权**：重定向打开的文件由引用计数管理（`n<&m` 别名共享），最后一个引用释放时关闭；无命令的 `exec`
+  仅在整组重定向成功后更新 fd 表；进程替换随持有它的文件端点收尾。
+- **后台生命周期**：`run_shell` 的 vbash 前台外部命令仍走本轮会话宿主；**后台外部命令改由 tanya 进程直接启动**，
+  不占本轮虚拟 tty、不随轮次取消、可跨轮存活（由 `vbash.Fence` 登记收割），默认 stdin 为空、显式重定向保留；
+  取消 `wait` 只结束等待，不杀作业。这是 tanya 用户可见的变化：此前 `&` 起的复合/管道/内建后台同样进宿主，
+  随本轮结束被取消。
+- **解析门禁与旁路**：空复合条件/体/分组在解析期报错（状态 2、脚本零执行）；`Invocation.Run` 对「正常执行但
+  状态非零」返回实现 `ExitCode() int` 的错误（此前只看 Go 错误，非零状态被吞）。`notify_cmd` 的生产调用
+  （`repl/notify`）不检查错误，行为不受影响。
+
+新增 `vbash.Config.BackgroundLocal`（`tools/shell` 的 vbash 接线已开），**无 API 破坏**；本仓无代码适配，
+只升 `go.mod`/`go.sum`。
+
+**升级方式**：`GOWORK=off go get github.com/LaoQi/battlelab@v0.9.6`，随后 `go mod tidy`。
+
+**文档同步**：`AGENTS.md`、`docs/design.md`、`README.md` 的「vbash 外部命令一律交会话宿主」口径改为
+「前台交宿主、后台本地启动」（详见 battlelab `docs/shell-tool.md` §17.2）；顺带修 `README.md` 里 v0.9.2 时
+就已过期的「反引号不支持」。
+
+**验证**（`GOWORK=off` 走发布版）：`go mod verify`、`go build/vet ./...`、`go test ./...` 全绿、`gofmt -l` 干净。
+
 ## 2026-12-17 refactor(cli,texts): 陈旧残渣清理关键字统一改为 `--clear`，内部命名同步
 
 **起因**：与 battlelab v0.9.5 的 `agent_custom` action 改名对齐（用户拍板：CLI 标志一并改、内部函数名跟着改，避免对外关键字与内部命名不一致）。
