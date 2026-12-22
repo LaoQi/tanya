@@ -25,7 +25,7 @@
 type PlanMode struct{ mu sync.Mutex; on bool; asked bool; confirm func(string) (bool, error) }
 ```
 
-- `on` 是进程态，**只由 `ControlKey.Write` 改**（`set on/off`），`set` 成功后立刻 `a.AppendNotice` 写一条事实行进 history（同时上屏）。
+- `on` 是进程态，**只由 `ControlKey.Write` 改**（`set on/off`），`set` 成功后立刻 `a.AppendNotice` 写一条事实行进 history（同时上屏）。这次调用发生在工具执行期内，核心会把事实行排到本轮 `tool` 结果之后补写（顺序 `assistant(tool_calls) → tool → 事实行`，见 battlelab `docs/agent-hooks.md` §4），不切断工具调用与结果。
 - 事实行文本以两个前缀区分（`texts.MsgPlanNoticeOnPrefix` / `MsgPlanNoticeOffPrefix`）：`系统提示：已进入 plan 模式——…`、`系统提示：已退出 plan 模式，可以按已确认的方案实施。`
 - `planMarkedOn(hist)` **从尾部向前找第一条事实行**并据此判定（找不到＝关闭）。因此历史里可以有任意多条进出记录，状态只看最近一条。
 - 会话文件因此自带状态：进程退出、`/load` 恢复、`tanya attach` 接管后都能从历史尾部推导出「现在是开还是关」，不新增任何落盘字段。

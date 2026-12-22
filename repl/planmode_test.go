@@ -253,6 +253,33 @@ func TestPlanModeHandoffKeepsState(t *testing.T) {
 	}
 }
 
+func TestPlanModeToolTurnNoticeAfterToolResult(t *testing.T) {
+	var n atomic.Int32
+	srv := newNextServer(t, &n, func(w http.ResponseWriter) {
+		sseToolArgs(w, "call_1", "agent_custom", `{"action":"set","key":"plan","value":"on"}`)
+	})
+	p := NewPlanMode()
+	a := newPlanAgentAt(t, t.TempDir(), srv.URL, p)
+	r, _, _ := newPlanREPL(t, a, newFakeTerm(), p)
+
+	r.ask("先规划方案")
+
+	h := a.History()
+	var roles []string
+	for _, m := range h {
+		roles = append(roles, m.Role)
+	}
+	if got, want := strings.Join(roles, ","), "user,assistant,tool,user,assistant"; got != want {
+		t.Fatalf("历史顺序 = %s，期望 %s（事实行应在 tool 结果之后）", got, want)
+	}
+	if !strings.HasPrefix(h[3].Content, texts.MsgPlanNoticeOnPrefix) {
+		t.Errorf("tool 结果之后应是入口事实行: %q", h[3].Content)
+	}
+	if !p.Active() {
+		t.Error("应已开启")
+	}
+}
+
 func TestPlanModeConfirmTurnCloses(t *testing.T) {
 	var n atomic.Int32
 	srv := newNextServer(t, &n, func(w http.ResponseWriter) {

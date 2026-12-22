@@ -1,3 +1,15 @@
+## 2026-12-22 chore(deps): battlelab v0.9.6 → v0.9.7（工具轮内 `AppendNotice` 延后到 tool 结果之后）
+
+上游 `5a230bf` 发版为 **v0.9.7**（tag 与 `master` 已推 origin）：回合内响应带 `tool_calls` 时进入工具轮窗口，窗口内的 `AppendNotice` 排队到该轮全部 `tool` 结果之后补写并随轮落盘；窗口外行为不变。修复 plan 模式 `agent_custom set plan=on` 在工具执行期写事实行、夹在 `assistant(tool_calls)` 与 `tool` 消息之间导致严格上游（DeepSeek 官方 API）下一请求 400 `No tool output found for tool call …` 的问题；退出确认路径同理。既有错误历史不做修复/迁移。
+
+本仓改动：
+
+- `repl/planmode_test.go`：`TestPlanModeToolTurnNoticeAfterToolResult` 锁定回合内开启后历史顺序为 `user,assistant,tool,user,assistant`，事实行落在 tool 结果之后。
+- `docs/plan-mode.md` §2 补一句事实行在工具轮内由核心延后到 tool 结果之后的契约。
+- `go.mod`/`go.sum` 升级到 battlelab v0.9.7（`GOWORK=off go get github.com/LaoQi/battlelab@v0.9.7` + `go mod tidy`）。
+
+**验证**（`GOWORK=off` 走发布版）：`go mod verify`、`go build/vet ./...`、`go test ./...` 全绿、`gofmt -l` 干净；工作区下 `make cross` 通过。
+
 ## 2026-12-18 chore(deps): battlelab v0.9.5 → v0.9.6（vbash 执行作用域、fd 与后台生命周期统一）
 
 上游 `6115eba` 发版为 **v0.9.6**（tag 与 `master` 已推 origin）。要点：
