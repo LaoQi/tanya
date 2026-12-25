@@ -1,3 +1,14 @@
+## 2026-12-25 chore(deps): battlelab v0.9.7 → v0.9.8（vbash interactive 在 Linux 上实时上屏 stdout/stderr）
+
+上游 `e8174c3` 发版为 **v0.9.8**（另含 `fdcd90e` 文档措辞修正；tag 与 `master` 已推 origin）：`run_shell` 的 `interactive: true` 在 Linux 下，命令的 stdout/stderr 也实时上屏（此前只有写 `/dev/tty` 的提示可见）——经 `newVbashDisplay` 直写桥 pty slave，按流补 `\r` 模拟 ONLCR、显示尽力而为（`EAGAIN` 丢显示不丢捕获，`ctx` 取消即停），工具结果仍完整捕获；`frameTTY` 写捕获并上屏；非 Linux 或构造失败保留旧行为。详见 battlelab `docs/shell-tool.md` §17.1。
+
+本仓改动：
+
+- `go.mod`/`go.sum` 升级到 battlelab v0.9.8（`GOWORK=off go get github.com/LaoQi/battlelab@v0.9.8` + `go mod tidy`）。
+- `README.md` 终端与信号段补 Linux interactive 的 stdout/stderr 也实时上屏（显示尽力而为、不影响工具结果捕获）。
+
+**验证**（`GOWORK=off` 走发布版）：`go mod verify`、`go build/vet ./...`、`go test ./...` 全绿、`gofmt -l` 干净。
+
 ## 2026-12-22 chore(deps): battlelab v0.9.6 → v0.9.7（工具轮内 `AppendNotice` 延后到 tool 结果之后）
 
 上游 `5a230bf` 发版为 **v0.9.7**（tag 与 `master` 已推 origin）：回合内响应带 `tool_calls` 时进入工具轮窗口，窗口内的 `AppendNotice` 排队到该轮全部 `tool` 结果之后补写并随轮落盘；窗口外行为不变。修复 plan 模式 `agent_custom set plan=on` 在工具执行期写事实行、夹在 `assistant(tool_calls)` 与 `tool` 消息之间导致严格上游（DeepSeek 官方 API）下一请求 400 `No tool output found for tool call …` 的问题；退出确认路径同理。既有错误历史不做修复/迁移。

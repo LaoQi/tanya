@@ -215,7 +215,7 @@ tanya attach --clear     # 清理崩溃/SIGKILL 留下的陈旧注册
 
 ## 终端与信号
 
-- 默认（`shell: vbash`）tanya 始终是终端前台，前台命令在自建虚拟 pty 里执行；`interactive: true` 时把它双向桥到真实终端，命令写 `/dev/tty` 的提示实时上屏、按键直达，密码不上屏。`&` 起的后台命令不经虚拟 pty，从 tanya 直接启动并走独立进程组，默认 stdin 为空，可跨轮存活（进程退出时由围栏收割）。
+- 默认（`shell: vbash`）tanya 始终是终端前台，前台命令在自建虚拟 pty 里执行；`interactive: true` 时把它双向桥到真实终端，命令的提示与输出实时上屏（Linux 起 stdout/stderr 也上屏，显示尽力而为、工具结果仍完整捕获）、按键直达，密码不上屏。`&` 起的后台命令不经虚拟 pty，从 tanya 直接启动并走独立进程组，默认 stdin 为空，可跨轮存活（进程退出时由围栏收割）。
 - 配系统 shell（`bash`/`zsh` 等）时普通命令的 stdin 是空设备（`/dev/null`），需要应答仍须 `interactive: true`；借不出终端时报错而不降级执行。
 - 普通命令执行期间 `^C` 中断整个回合并杀子进程组；`interactive` 借出期 `^C` 交给子进程。`^Z` 一律无响应，`Ctrl+\` 保持 Go 默认行为（全栈转储）。
 - 显示能力取决于 stdout 是否终端、输入能力取决于 stdin 是否终端，互不连带；stdout 非终端时自动降级（去颜色、去动画、旁路 markdown）。
